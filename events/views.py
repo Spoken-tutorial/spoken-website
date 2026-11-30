@@ -2436,7 +2436,7 @@ def test_participant_ceritificate(request, wid, participant_id):
             ta = TestAttendance.objects.get(test_id = w.id, mdluser_id = participant_id)
             mdlgrade = MdlQuizGrades.objects.get(quiz = ta.mdlquiz_id, userid = participant_id)
             print(w.foss.credits,"#########################&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&")
-            if ta.status < 1 or round(mdlgrade.grade, 1) < 40 or not w.invigilator:
+            if ta.status < 1 or not w.invigilator:
                 raise PermissionDenied()
 
             if ta.password:

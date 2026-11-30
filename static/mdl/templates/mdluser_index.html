@@ -153,10 +153,8 @@
                                 {% with attempt=record.id|get_test_attempt_label:mdluserid %}
                                     {% if grade is not None %}
                                         {{ grade }}% ({{ attempt }})
-                                        {% if grade >= 40 %}
-                                            {% if record.invigilator %}
-                                                - <a href="{% url 'events:test_participant_ceritificate' record.id mdluserid %}">Certificate</a>
-                                            {% endif %}
+                                        {% if record.invigilator %}
+                                            - <a href="{% url 'events:test_participant_ceritificate' record.id mdluserid %}">Certificate</a>
                                         {% endif %}
                                     {% endif %}
                                 {% endwith %}
