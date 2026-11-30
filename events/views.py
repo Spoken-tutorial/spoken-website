@@ -2434,9 +2434,12 @@ def test_participant_ceritificate(request, wid, participant_id):
             w = Test.objects.get(id = wid)
             mdluser = MdlUser.objects.get(id = participant_id)
             ta = TestAttendance.objects.get(test_id = w.id, mdluser_id = participant_id)
-            mdlgrade = MdlQuizGrades.objects.get(quiz = ta.mdlquiz_id, userid = participant_id)
+            from mdldjango.templatetags.mdldata import get_test_attempt_score
+            attempt_score = get_test_attempt_score(w.id, participant_id)
+            mdlgrade = MdlQuizGrades.objects.filter(quiz = ta.mdlquiz_id, userid = participant_id).first()
+            cert_score = attempt_score if attempt_score is not None else (mdlgrade.grade if mdlgrade else None)
             print(w.foss.credits,"#########################&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&")
-            if ta.status < 1 or not w.invigilator:
+            if ta.status < 1 or cert_score is None or not w.invigilator:
                 raise PermissionDenied()
 
             if ta.password:
@@ -2497,7 +2500,7 @@ def test_participant_ceritificate(request, wid, participant_id):
     # height = get_aspect_height(imgPath, 160)
     # imgDoc.drawImage(imgPath, 600, 95, 160, height)    ## at (399,760) with size 160x160
 
-    credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp<b>Score:</b> "+str('{:.2f}'.format(mdlgrade.grade))+"%</p>"
+    credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp<b>Score:</b> "+str('{:.2f}'.format(cert_score))+"%</p>"
 
     #paragraphe
     text = get_test_cert_text(ta.test, mdluser, credits=credits)
@@ -2598,13 +2601,16 @@ def test_participant_ceritificate_all(request, testid):
 
     output = PdfFileWriter()
 
+    from mdldjango.templatetags.mdldata import get_test_attempt_score
     for ta in testattendances: 
         try:
-            mdlgrade = MdlQuizGrades.objects.get(quiz = ta.mdlquiz_id, userid = ta.mdluser_id)
+            attempt_score = get_test_attempt_score(w.id, ta.mdluser_id)
+            mdlgrade = MdlQuizGrades.objects.filter(quiz = ta.mdlquiz_id, userid = ta.mdluser_id).first()
+            cert_score = attempt_score if attempt_score is not None else (mdlgrade.grade if mdlgrade else None)
             mdluser = MdlUser.objects.get(id=ta.mdluser_id)
         except:
             continue
-        if ta.status < 1 or round(mdlgrade.grade, 1) < 40:
+        if ta.status < 1 or cert_score is None or round(cert_score, 1) < 40:
             continue
 
         if ta.password:
@@ -2643,7 +2649,7 @@ def test_participant_ceritificate_all(request, testid):
 
         imgDoc.drawImage(imgPath,signature_x,signature_y,signature_width,signature_height,mask='auto')
 
-        credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp<b>Score:</b> "+str('{:.2f}'.format(mdlgrade.grade))+"%</p>"
+        credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp<b>Score:</b> "+str('{:.2f}'.format(cert_score))+"%</p>"
 
         #paragraphe
         text = get_test_cert_text(ta.test, mdluser, credits=credits)

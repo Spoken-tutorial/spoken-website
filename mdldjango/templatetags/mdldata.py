@@ -45,7 +45,7 @@ def get_participant_mark(rid, mdluser_id):
 def get_training_attempt_scores(training_id, mdluser_id):
     scores = []
 
-    attendance_records = TestAttendance.objects.filter(test__training_id=training_id,mdluser_id=mdluser_id,status=3).exclude(mdlattempt_id=0).exclude(mdlattempt_id__isnull=True).order_by('created', 'id')
+    attendance_records = TestAttendance.objects.filter(test__training_id=training_id,mdluser_id=mdluser_id,status__gte=3).exclude(mdlattempt_id=0).exclude(mdlattempt_id__isnull=True).order_by('created', 'id')
     db_alias = router.db_for_read(MdlQuizAttempts)
     with connections[db_alias].cursor() as cursor:
         for ta in attendance_records:
@@ -98,7 +98,7 @@ def get_training_attempt_scores(training_id, mdluser_id):
 
 def get_test_attempt_score(test_id, mdluser_id):
     try:
-        ta = TestAttendance.objects.get(test_id=test_id,mdluser_id=mdluser_id,status=3 )
+        ta = TestAttendance.objects.get(test_id=test_id,mdluser_id=mdluser_id,status__gte=3 )
     except TestAttendance.DoesNotExist:
         return None
 
@@ -155,7 +155,7 @@ def get_mdluser_details(mdluser_id):
     
 def get_test_attempt_label(test_id, mdluser_id):
     try:
-        ta = TestAttendance.objects.get(test_id=test_id, mdluser_id=mdluser_id,status=3)
+        ta = TestAttendance.objects.get(test_id=test_id, mdluser_id=mdluser_id,status__gte=3)
     except TestAttendance.DoesNotExist:
         return ''
     scores = get_training_attempt_scores(ta.test.training_id,mdluser_id)
