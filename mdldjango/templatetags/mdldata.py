@@ -165,6 +165,15 @@ def get_test_attempt_label(test_id, mdluser_id):
 
     return ''
 
+def has_max_attempts_for_test(test_id, mdluser_id):
+    ta = TestAttendance.objects.filter(test_id=test_id, mdluser_id=mdluser_id).select_related('test').first()
+    if not ta or not ta.test.training_id:
+        return False
+    scores = get_training_attempt_scores(ta.test.training_id, mdluser_id)
+    if len(scores) >= 2 and all(completed_test_id != test_id for completed_test_id, _ in scores):
+        return True
+    return False
+
 register.filter('get_participant_score', get_participant_score)
 register.filter('get_participant_mark', get_participant_mark)
 register.filter('check_training_enrole', check_training_enrole)
@@ -174,3 +183,4 @@ register.filter('get_mdluser_details', get_mdluser_details)
 register.filter('get_training_attempt_scores',get_training_attempt_scores)
 register.filter('get_test_attempt_score',get_test_attempt_score)
 register.filter('get_test_attempt_label',get_test_attempt_label)
+register.filter('has_max_attempts_for_test', has_max_attempts_for_test)
