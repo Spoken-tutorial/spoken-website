@@ -162,6 +162,8 @@
           <tr>
             <th>#</th>
             <th>Semester Start Date</th>
+             <th>Training Start Date</th>
+    <th>Training End Date</th>
             <th>Software Course</th>
             <th>Department</th>
             <th>Batch Year</th>
@@ -171,6 +173,8 @@
           <tr  data-id="{{training.id}}" class="{% if training.status %}completed{% else %}ongoing{% endif %}">
             <td>{{ forloop.counter }}</td>
             <td>{{ training.sem_start_date }} </td>
+            <td>{{ training.training_start_date }}</td>
+<td>{{ training.training_end_date }}</td>
             <td>{{ training.course.course_name }}</td>
             <td>{{ training.department }}</td>
             <td>{{training.batch.year}}</td>
@@ -198,6 +202,8 @@
           <tr>
             <th>#</th>
             <th>Semester Start Date</th>
+            <th>Training Start Date</th>
+            <th>Training End Date</th>
             <th>Software Course</th>
             <th>Department</th>
             <th>Batch Year</th>
@@ -208,6 +214,8 @@
           <tr  data-id="{{training.id}}" class="future">
             <td>{{ forloop.counter }}</td>
             <td>{{ training.sem_start_date }} </td>
+            <td>{{ training.training_start_date }}</td>
+            <td>{{ training.training_end_date }}</td>
             <td>{{ training.course.course_name }}</td>
             <td>{{ training.department }}</td>
             <td>{{training.batch.year}}</td>
@@ -241,6 +249,8 @@
           <tr>
             <th>#</th>
             <th>Semester Start Date</th>
+            <th>Training Start Date</th>
+            <th>Training End Date</th>
             <th>Software Course</th>
             <th>Department</th>
             <th>Participant List Status</th>
@@ -250,6 +260,8 @@
           <tr  data-id="{{training.id}}" class="{% if training.status %}completed{% else %}ongoing{% endif %}">
             <td>{{ forloop.counter }}</td>
             <td>{{ training.sem_start_date }} </td>
+            <td>{{ training.training_start_date }}</td>
+            <td>{{ training.training_end_date }}</td>
             <td>{{ training.course.course_name }}</td>
             <td>{{ training.department.name }}</td>
             <td>{{ training.attendance_summery }}</td>
