@@ -520,6 +520,11 @@ class StudentBatchCreateView(CreateView):
             student = self.get_student(row[2])
             logger.info("[MASTER_BATCH] Student lookup | row=%s | email=%s | student_exists=%s", stu_row_count, email_val, bool(student))
             if not student:
+              if User.objects.filter(Q(email=email_val) | Q(username=email_val)).exists():
+                logger.warning("[MASTER_BATCH] Username/email already exists | row=%s | email=%s", stu_row_count, email_val)
+                messages.error(self.request, f"Row {stu_row_count}: Username/email '{email_val}' already exists.")
+                skipped.append(row)
+                continue
               student = self.create_student(row[0], row[1], row[2], row[3])
               logger.info("[MASTER_BATCH] Student processing result | row=%s | email=%s | student_found_or_created=%s", stu_row_count, email_val, bool(student))
             if not student:
@@ -530,9 +535,11 @@ class StudentBatchCreateView(CreateView):
             smrec = StudentMaster.objects.filter(student=student, moved=False).first()
             if smrec:
               if int(batch_id) == int(smrec.batch_id):
-                row.append('Already exists in this batch.')
+                existing_msg = 'Already exists in this batch.'
               else:
-                row.append('Already exists in %s, %s' % (smrec.batch, smrec.batch.academic))
+                existing_msg = 'Already exists in %s, %s' % (smrec.batch, smrec.batch.academic)
+              row.append(existing_msg)
+              messages.warning(self.request, f"Row {stu_row_count}: Username/email '{email_val}' already exists ({existing_msg}).")
               warning.append(row)
               continue
 
