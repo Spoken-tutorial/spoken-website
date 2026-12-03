@@ -329,18 +329,15 @@ class TrainingRequestFilter(django_filters.FilterSet):
 
 
 def get_training_foss_queryset():
-    direct_foss_ids = TrainingEvents.objects.exclude(foss__isnull=True).values_list('foss_id', flat=True)
-    course_foss_ids = ILWCourseFossLevel.objects.values_list('foss_id', flat=True)
-    test_foss_ids = ILWFossMdlCourses.objects.exclude(testfoss__isnull=True).values_list('testfoss_id', flat=True)
-    foss_ids = set(direct_foss_ids) | set(course_foss_ids)
-    return FossCategory.objects.filter(id__in=foss_ids,show_on_homepage=1).exclude(id__in=test_foss_ids).order_by('foss').distinct()
+    foss_ids = ILWFossMdlCourses.objects.filter(status=True,foss__isnull=False).values_list('foss_id', flat=True)
+    return FossCategory.objects.filter(id__in=foss_ids).order_by('foss').distinct()
 
 def filter_training_foss(queryset, name, value):
     if not value:
         return queryset
     foss_ids = [foss.id for foss in value]
-    course_ids = ILWCourseFossLevel.objects.filter(foss_id__in=foss_ids).values_list('course_id', flat=True)
-    return queryset.filter(Q(foss_id__in=foss_ids) | Q(course_id__in=course_ids)).distinct()
+    course_ids = ILWCourseFossLevel.objects.filter(foss_id__in=foss_ids).values_list('course_id', flat=True).distinct()
+    return queryset.filter(course_id__in=course_ids).distinct()
 
 class ViewEventFilter(django_filters.FilterSet):
   state = django_filters.ChoiceFilter(choices=State.objects.none())

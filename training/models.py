@@ -189,6 +189,7 @@ class ILWFossMdlCourses(models.Model):
 	mdlquiz_id = models.PositiveIntegerField()
 	testfoss = models.ForeignKey(FossCategory, on_delete=models.PROTECT, related_name='testfoss', null=True)
 	level = models.ForeignKey(Level,on_delete=models.PROTECT,default=3)
+	status = models.BooleanField(default=True)
 	class Meta(object):
 		ordering = ['foss']
 
