@@ -33,7 +33,7 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.http import Http404
 from django.db.models import Q
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 
 try:
     from urllib.parse import urlparse
@@ -3489,6 +3489,41 @@ def check_email_already_organiser(userid):
         return org
     return None
 
+def _transfer_organiser_work(old_org, new_org):
+    
+    StudentBatch.objects.filter(organiser=old_org).update(organiser=new_org)
+
+    for old_tp in TrainingPlanner.objects.filter(organiser=old_org):
+        new_tp = TrainingPlanner.objects.filter(
+            year=old_tp.year,
+            academic=old_tp.academic,
+            organiser=new_org,
+            semester=old_tp.semester,
+        ).first()
+        if new_tp:
+            TrainingRequest.objects.filter(training_planner=old_tp).update(training_planner=new_tp)
+            old_tp.delete()
+        else:
+            old_tp.organiser = new_org
+            old_tp.save()
+
+    Training.objects.filter(organiser=old_org).update(organiser=new_org)
+    Test.objects.filter(organiser=old_org).update(organiser=new_org)
+    SingleTraining.objects.filter(organiser=old_org).update(organiser=new_org)
+    AcademicDocument.objects.filter(organiser=old_org).update(organiser=new_org)
+
+    updated = False
+    if new_org.academic is None and old_org.academic is not None:
+        new_org.academic = old_org.academic
+        updated = True
+    if old_org.status == 1 and new_org.status != 1:
+        new_org.status = 1
+        updated = True
+    if updated:
+        new_org.save()
+
+    old_org.delete()
+
 @login_required
 def handover(request):
     user = request.user
@@ -3497,13 +3532,13 @@ def handover(request):
         raise PermissionDenied()
     # ci = RequestContext(request)
     if request.method == 'POST':
-        old_email = request.POST.get('old_email').strip()
-        new_email = request.POST.get('new_email').strip()
+        old_email = (request.POST.get('old_email') or '').strip()
+        new_email = (request.POST.get('new_email') or '').strip()
 
         #check if old email id registerd or not
         old_user = check_user_email_exist(old_email)
         if old_user:
-            #check if old email id organiser or not
+            #check if old user is an organiser or not
             old_org = check_email_already_organiser(old_user.id)
             if not old_org:
                 context['msg'] = 'Old organiser entry not found.'
@@ -3514,24 +3549,27 @@ def handover(request):
             context['error_status'] = 'True'
             return render(request, 'handover.html', context)
 
-
         #check if new email id registerd or not
-        new_user = check_user_email_exist(new_email)    
-        if new_user:           
-            new_org = check_email_already_organiser(new_user.id)
-            if new_org:
-                context['msg'] = 'New user is already an organiser. Can not continue work handover.'
+        new_user = check_user_email_exist(new_email)
+        if new_user:
+            if old_user.id == new_user.id:
+                context['msg'] = 'Old organiser and new user cannot be the same.'
                 context['error_status'] = 'True'
                 return render(request, 'handover.html', context)
-            else:
-                organiser = Organiser.objects.filter(user_id=old_user.id).update(user_id=new_user.id)
-                
-                old_user.groups.remove(Group.objects.get(name='Organiser'))
-                new_user.groups.add(Group.objects.get(name='Organiser'))
 
-                context['msg'] = 'Organiser work handover completed successfully.'
-                context['error_status'] = 'False'
+            new_org = check_email_already_organiser(new_user.id)
+            with transaction.atomic():
+                if new_org:
+                    _transfer_organiser_work(old_org.first(), new_org.first())
+                else:
+                    Organiser.objects.filter(user_id=old_user.id).update(user_id=new_user.id)
 
+                org_group = Group.objects.get(name='Organiser')
+                old_user.groups.remove(org_group)
+                new_user.groups.add(org_group)
+
+            context['msg'] = 'Organiser work handover completed successfully.'
+            context['error_status'] = 'False'
         else:
             context['msg'] = 'New user is not registerd with spoken-tutorial'
             context['error_status'] = 'True'
