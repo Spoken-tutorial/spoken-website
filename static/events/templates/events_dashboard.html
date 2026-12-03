@@ -348,7 +348,7 @@
                     </div>
                 {% endif %}
 
-                {% if user|is_tech_team|is_administrator %}
+                {% if user|is_tech_team or user|is_administrator %}
                     <div class="panel panel-primary">
                         <div class="panel-heading panel-heading-notif">Manage Cache</div>
                         <div class="panel-body">
