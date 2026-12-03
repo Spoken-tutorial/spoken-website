@@ -1,5 +1,6 @@
 from builtins import object
 import django_filters
+from django.db.models import Q
 from events.models import *
 from training.models import *
 from donate.models import *
@@ -326,6 +327,21 @@ class TrainingRequestFilter(django_filters.FilterSet):
     model = TrainingRequest
     fields = ['training_planner__academic__state', 'course__foss']
 
+
+def get_training_foss_queryset():
+    direct_foss_ids = TrainingEvents.objects.exclude(foss__isnull=True).values_list('foss_id', flat=True)
+    course_foss_ids = ILWCourseFossLevel.objects.values_list('foss_id', flat=True)
+    test_foss_ids = ILWFossMdlCourses.objects.exclude(testfoss__isnull=True).values_list('testfoss_id', flat=True)
+    foss_ids = set(direct_foss_ids) | set(course_foss_ids)
+    return FossCategory.objects.filter(id__in=foss_ids,show_on_homepage=1).exclude(id__in=test_foss_ids).order_by('foss').distinct()
+
+def filter_training_foss(queryset, name, value):
+    if not value:
+        return queryset
+    foss_ids = [foss.id for foss in value]
+    course_ids = ILWCourseFossLevel.objects.filter(foss_id__in=foss_ids).values_list('course_id', flat=True)
+    return queryset.filter(Q(foss_id__in=foss_ids) | Q(course_id__in=course_ids)).distinct()
+
 class ViewEventFilter(django_filters.FilterSet):
   state = django_filters.ChoiceFilter(choices=State.objects.none())
   host_college = django_filters.ChoiceFilter(
@@ -334,9 +350,8 @@ class ViewEventFilter(django_filters.FilterSet):
     )
   )
   foss = django_filters.ModelMultipleChoiceFilter(
-    queryset=FossCategory.objects.filter(show_on_homepage=1).order_by('foss'),
-    field_name='course__foss',
-    conjoined=False,
+    queryset=get_training_foss_queryset(),
+    method=filter_training_foss,
     label="Foss Category"
   )
   event_start_date = django_filters.DateFromToRangeFilter()
@@ -365,9 +380,8 @@ class TrEventFilter(django_filters.FilterSet):
   state = django_filters.ChoiceFilter(choices=State.objects.none())
   host_college = django_filters.ChoiceFilter()
   foss = django_filters.ModelMultipleChoiceFilter(
-    queryset=FossCategory.objects.filter(show_on_homepage=1).order_by('foss'),
-    field_name='course__foss',
-    conjoined=False,
+    queryset=get_training_foss_queryset(),
+    method=filter_training_foss,
     label="Foss Category"
   )
   event_type = django_filters.ChoiceFilter(choices=EVENT_TYPE_CHOICES[1:])
