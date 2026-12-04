@@ -2537,6 +2537,17 @@ def test_participant_ceritificate(request, wid, participant_id):
     content_y = get_adjusted_content_y(name, foss, 6.5 * cm)
     p.drawOn(imgDoc, x_start, content_y)
 
+    if is_second_attempt(ta.test, mdluser):
+        attempt_style = ParagraphStyle(
+            name='second_attempt_note',
+            fontSize=16,
+            leading=20,
+            alignment=1,
+        )
+        attempt_p = Paragraph("<b>Scored during the 2nd attempt</b>", attempt_style)
+        attempt_p.wrap(text_width, 50)
+        attempt_p.drawOn(imgDoc, x_start, content_y - 28)
+
 
 #     paragraph_top = title_y - 40
 #     paragraph_y = paragraph_top - paragraph_height
@@ -2670,6 +2681,17 @@ def test_participant_ceritificate_all(request, testid):
 
         content_y = get_adjusted_content_y(name,foss,6.5 * cm)
         p.drawOn(imgDoc,x_start,content_y)
+
+        if is_second_attempt(ta.test, mdluser):
+            attempt_style = ParagraphStyle(
+                name='second_attempt_note',
+                fontSize=16,
+                leading=20,
+                alignment=1,
+            )
+            attempt_p = Paragraph("<b>Scored during the 2nd attempt</b>", attempt_style)
+            attempt_p.wrap(text_width, 50)
+            attempt_p.drawOn(imgDoc, x_start, content_y - 28)
 
         academic_code = w.academic.academic_code
 
