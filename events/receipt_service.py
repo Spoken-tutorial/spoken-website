@@ -95,17 +95,15 @@ def is_university(payment):
 def get_salutation_label(payment):
     """
     Returns the formatted salutation label for institution letters.
-    E.g. 'The Vice-Chancellor', 'The Director', 'The Principal', 'The Headmaster'
+    E.g. 'The Vice-Chancellor', 'The Director', 'The Principal'
     """
     if isinstance(payment, dict):
         sal = payment.get('salutation')
     else:
         sal = getattr(payment, 'salutation', None)
 
-    # If salutation is blank or left at the generic default 'Principal', auto-detect based on institution type
-    if not sal or str(sal).strip().lower() in ('principal', 'the principal'):
-        if is_school(payment):
-            return "The Headmaster"
+    # If salutation is blank or left at default 'Principal'/'Headmaster', auto-detect based on institution type
+    if not sal or str(sal).strip().lower() in ('principal', 'the principal', 'headmaster', 'the headmaster'):
         if is_university(payment):
             return "The Vice-Chancellor"
         return "The Principal"
@@ -213,23 +211,49 @@ def draw_signature_and_stamp(p, sig_path, stamp_path, sig_x=54, sig_y=220):
         p.drawImage(sig_path, sig_x, sig_y, width=96, height=33, mask='auto')
 
 
-def build_recipient_address_html(academic, header_line=None, fallback_state=None):
+def get_school_signature_path():
+ 
+    for filename in ('nidhi_sign.png', 'nidhi_sign.jpg', 'nidhi_sign.jpeg', 'nidhi_sign'):
+        candidate = os.path.join(settings.MEDIA_ROOT, filename)
+        if os.path.exists(candidate):
+            return candidate
+    return os.path.join(settings.MEDIA_ROOT, 'signature.png')
+
+
+def build_recipient_address_html(academic, header_line=None, fallback_state=None, district_state_only=False):
     #build html recipient block without stray punctuation
     
     institution = (getattr(academic, 'institution_name', '') or "").strip() if academic else ""
-    clean_address, loc_line = format_recipient_address(academic)
 
     raw_lines = ["To,"]
     if header_line:
         raw_lines.append(header_line.strip().rstrip(',.'))
     if institution:
         raw_lines.append(institution.strip().rstrip(',.'))
-    if clean_address:
-        raw_lines.append(clean_address.strip().rstrip(',.'))
-    if loc_line:
-        raw_lines.append(f"{loc_line.strip().rstrip(',.')}.")
-    elif fallback_state:
-        raw_lines.append(f"{fallback_state.strip().rstrip(',.')}.")
+
+    if district_state_only:
+        district = ""
+        state = ""
+        if academic:
+            if isinstance(academic, dict):
+                district = str(academic.get('district', '') or "").strip(' ,.-')
+                state = str(academic.get('state', '') or "").strip(' ,.-')
+            else:
+                district = (academic.district.name if hasattr(academic, 'district') and academic.district else "").strip(' ,.-')
+                state = (academic.state.name if hasattr(academic, 'state') and academic.state else "").strip(' ,.-')
+        if not state and fallback_state:
+            state = fallback_state.strip(' ,.-')
+        dist_state = ", ".join([part for part in [district, state] if part])
+        if dist_state:
+            raw_lines.append(f"{dist_state}.")
+    else:
+        clean_address, loc_line = format_recipient_address(academic)
+        if clean_address:
+            raw_lines.append(clean_address.strip().rstrip(',.'))
+        if loc_line:
+            raw_lines.append(f"{loc_line.strip().rstrip(',.')}.")
+        elif fallback_state:
+            raw_lines.append(f"{fallback_state.strip().rstrip(',.')}.")
 
     clean_lines = []
     for line in raw_lines:
@@ -238,7 +262,7 @@ def build_recipient_address_html(academic, header_line=None, fallback_state=None
             clean_lines.append(cleaned)
     return "<br/>".join(clean_lines)
 
-def format_institution_location(academic):
+def format_institution_location(academic, include_city=True):
     """
     Formats the institution name with city, district, and state,
     intelligently deduplicating repetitive tokens (e.g. Pune, Pune, Pune).
@@ -259,10 +283,10 @@ def format_institution_location(academic):
     parts = [inst] if inst else []
     inst_lower = inst.lower()
 
-    if city and not (inst_lower.endswith(city.lower()) or f", {city.lower()}" in inst_lower):
+    if include_city and city and not (inst_lower.endswith(city.lower()) or f", {city.lower()}" in inst_lower):
         parts.append(city)
 
-    if district and district.lower() != city.lower() and city.lower() not in district.lower() and not (inst_lower.endswith(district.lower()) or f", {district.lower()}" in inst_lower):
+    if district and (not include_city or (district.lower() != city.lower() and city.lower() not in district.lower())) and not (inst_lower.endswith(district.lower()) or f", {district.lower()}" in inst_lower):
         parts.append(district)
 
     if state and not (inst_lower.endswith(state.lower()) or f", {state.lower()}" in inst_lower):
@@ -475,9 +499,9 @@ def generate_college_receipt_pdf(payment):
         
     date_formatted = format_ordinal_date(payment.payment_date)
     
-    # Institution location strings with smart deduplication
+    # Institution location (School name, District, State)
     academic = getattr(payment, 'academic', None)
-    location_str = format_institution_location(academic)
+    location_str = format_institution_location(academic, include_city=False)
     
     p2_text = (
         f"Please find the acknowledgement of payment of <b>Rs. {amount_formatted}/-</b> "
@@ -617,9 +641,9 @@ def generate_school_receipt_pdf(payment):
     except (ValueError, TypeError):
         amount_formatted = str(payment.amount)
         
-    # Institution location strings with smart deduplication
+    # Institution location (School name, District, State)
     academic = getattr(payment, 'academic', None)
-    location_str = format_institution_location(academic)
+    location_str = format_institution_location(academic, include_city=False)
     
     p2_text = (
         f"Please find the acknowledgement of payment of <b>Rs. {amount_formatted}/-</b> "
@@ -648,12 +672,10 @@ def generate_school_receipt_pdf(payment):
     p.drawString(54, 295, "For and on behalf of")
     p.setFont("Helvetica-Bold", 10)
     p.setFillColor(colors.HexColor('#1F4E78'))
-    p.drawString(54, 280, "Spoken Tutorials, EduPyramids, SINE, IIT Bombay")
+    p.drawString(54, 280, "Spoken Tutorial, EduPyramids, SINE, IIT Bombay")
         
     # Signature & Stamp
-    sig_school_path = os.path.join(settings.MEDIA_ROOT, 'signature_schools.png')
-    if not os.path.exists(sig_school_path):
-        sig_school_path = os.path.join(settings.MEDIA_ROOT, 'signature.png')
+    sig_school_path = get_school_signature_path()
     stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp_schools.png')
     if not os.path.exists(stamp_school_path):
         stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp.png')
@@ -666,7 +688,6 @@ def generate_school_receipt_pdf(payment):
     p.setFont("Helvetica", 9)
     p.drawString(54, 186, "National Coordinator - Schools")
     p.drawString(54, 174, "Spoken Tutorial, EduPyramids, SINE, IIT Bombay")
-    p.drawString(54, 166, "Spoken Tutorials, EduPyramids, SINE, IIT Bombay")
     
     # 10. Official Approved Footer
     draw_approved_footer(p)
@@ -749,7 +770,7 @@ def generate_college_loa_pdf(payment):
         textColor=colors.HexColor('#000000')
     )
 
-    recipient_html = build_recipient_address_html(academic, header_line=salutation_label)
+    recipient_html = build_recipient_address_html(academic, header_line=salutation_label, district_state_only=True)
     recipient_p = Paragraph(recipient_html, recipient_style)
     _, rec_height = recipient_p.wrap(487.27, 200)
 
@@ -905,7 +926,7 @@ def generate_school_loa_pdf(payment):
         textColor=colors.HexColor('#000000')
     )
 
-    recipient_html = build_recipient_address_html(academic, header_line=salutation_label)
+    recipient_html = build_recipient_address_html(academic, header_line=salutation_label, district_state_only=True)
     recipient_p = Paragraph(recipient_html, recipient_style)
     _, rec_height = recipient_p.wrap(487.27, 200)
 
@@ -959,11 +980,9 @@ def generate_school_loa_pdf(payment):
     p.drawString(54, 285, "For and on behalf of")
     p.setFont("Helvetica-Bold", 10)
     p.setFillColor(colors.HexColor('#1F4E78'))
-    p.drawString(54, 270, "Spoken Tutorials, EduPyramids, SINE, IIT Bombay")
+    p.drawString(54, 270, "Spoken Tutorial, EduPyramids, SINE, IIT Bombay")
 
-    sig_school_path = os.path.join(settings.MEDIA_ROOT, 'signature_schools.png')
-    if not os.path.exists(sig_school_path):
-        sig_school_path = os.path.join(settings.MEDIA_ROOT, 'signature.png')
+    sig_school_path = get_school_signature_path()
 
     stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp_schools.png')
     if not os.path.exists(stamp_school_path):
@@ -975,7 +994,7 @@ def generate_school_loa_pdf(payment):
     p.drawString(54, 188, "Mrs. Nidhi Sony")
     p.setFont("Helvetica", 9)
     p.drawString(54, 176, "National Coordinator - Schools")
-    p.drawString(54, 164, "Spoken Tutorials, EduPyramids, SINE, IIT Bombay")
+    p.drawString(54, 164, "Spoken Tutorial, EduPyramids, SINE, IIT Bombay")
 
     # 8. Official Approved Footer
     draw_approved_footer(p)
@@ -1137,7 +1156,7 @@ def generate_college_loc_pdf(payment, academic_year=None, report_type=None):
     institution = academic.institution_name
     salutation_label = get_salutation_label(payment)
 
-    story.append(Paragraph(build_recipient_address_html(academic, header_line=salutation_label), recipient_style))
+    story.append(Paragraph(build_recipient_address_html(academic, header_line=salutation_label, district_state_only=True), recipient_style))
     story.append(Spacer(1, 8))
 
     # 4. Subject Line
@@ -1435,7 +1454,7 @@ def generate_school_loc_pdf(payment, academic_year=None, report_type=None):
     institution = academic.institution_name
     salutation_label = get_salutation_label(payment)
 
-    story.append(Paragraph(build_recipient_address_html(academic, header_line=salutation_label), recipient_style))
+    story.append(Paragraph(build_recipient_address_html(academic, header_line=salutation_label, district_state_only=True), recipient_style))
     story.append(Spacer(1, 8))
 
     # 4. Subject Line
@@ -1488,9 +1507,7 @@ def generate_school_loc_pdf(payment, academic_year=None, report_type=None):
     story.append(Spacer(1, 10))
 
     # 7. Signature Block
-    sig_school_path = os.path.join(settings.MEDIA_ROOT, 'signature_schools.png')
-    if not os.path.exists(sig_school_path):
-        sig_school_path = os.path.join(settings.MEDIA_ROOT, 'signature.png')
+    sig_school_path = get_school_signature_path()
 
     stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp_schools.png')
     if not os.path.exists(stamp_school_path):
@@ -1503,7 +1520,7 @@ def generate_school_loc_pdf(payment, academic_year=None, report_type=None):
     sig_title_style = ParagraphStyle('SchoolLOCSigTitle', fontName='Helvetica', fontSize=8.5, leading=12)
 
     sig_elements.append(Paragraph("For and on behalf of", sig_pre_style))
-    sig_elements.append(Paragraph("<b>Spoken Tutorials, EduPyramids, SINE, IIT Bombay</b>", sig_company_style))
+    sig_elements.append(Paragraph("<b>Spoken Tutorial, EduPyramids, SINE, IIT Bombay</b>", sig_company_style))
     sig_elements.append(Spacer(1, 4))
 
     stamp_school_path = get_transparent_stamp_path(stamp_school_path)
@@ -1528,7 +1545,7 @@ def generate_school_loc_pdf(payment, academic_year=None, report_type=None):
 
     sig_elements.append(Paragraph("<b>Mrs. Nidhi Sony</b>", sig_name_style))
     sig_elements.append(Paragraph("National Coordinator - Schools", sig_title_style))
-    sig_elements.append(Paragraph("Spoken Tutorials, EduPyramids, SINE, IIT Bombay", sig_title_style))
+    sig_elements.append(Paragraph("Spoken Tutorial, EduPyramids, SINE, IIT Bombay", sig_title_style))
 
     story.append(KeepTogether(sig_elements))
 
@@ -1698,7 +1715,7 @@ def generate_college_appreciation_pdf(payment, organiser=None, organiser_id=None
         textColor=colors.HexColor('#000000')
     )
 
-    recipient_html = build_recipient_address_html(academic, header_line=faculty_name, fallback_state=state)
+    recipient_html = build_recipient_address_html(academic, header_line=faculty_name, fallback_state=state, district_state_only=True)
     recipient_p = Paragraph(recipient_html, recipient_style)
     _, rec_height = recipient_p.wrap(487.27, 200)
 
@@ -1870,7 +1887,7 @@ def generate_school_appreciation_pdf(payment, organiser=None, organiser_id=None)
         textColor=colors.HexColor('#000000')
     )
 
-    recipient_html = build_recipient_address_html(academic, header_line=faculty_name, fallback_state=state)
+    recipient_html = build_recipient_address_html(academic, header_line=faculty_name, fallback_state=state, district_state_only=True)
     recipient_p = Paragraph(recipient_html, recipient_style)
     _, rec_height = recipient_p.wrap(487.27, 200)
 
@@ -1930,11 +1947,9 @@ def generate_school_appreciation_pdf(payment, organiser=None, organiser_id=None)
     p.drawString(54, 275, "For and on behalf of")
     p.setFont("Helvetica-Bold", 10)
     p.setFillColor(colors.HexColor('#1F4E78'))
-    p.drawString(54, 260, "Spoken Tutorials, EduPyramids, SINE, IIT Bombay")
+    p.drawString(54, 260, "Spoken Tutorial, EduPyramids, SINE, IIT Bombay")
 
-    sig_school_path = os.path.join(settings.MEDIA_ROOT, 'signature_schools.png')
-    if not os.path.exists(sig_school_path):
-        sig_school_path = os.path.join(settings.MEDIA_ROOT, 'signature.png')
+    sig_school_path = get_school_signature_path()
 
     stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp_schools.png')
     if not os.path.exists(stamp_school_path):
@@ -1946,7 +1961,7 @@ def generate_school_appreciation_pdf(payment, organiser=None, organiser_id=None)
     p.drawString(54, 173, "Mrs. Nidhi Sony")
     p.setFont("Helvetica", 9)
     p.drawString(54, 161, "National Coordinator - Schools")
-    p.drawString(54, 149, "Spoken Tutorials, EduPyramids, SINE, IIT Bombay")
+    p.drawString(54, 149, "Spoken Tutorial, EduPyramids, SINE, IIT Bombay")
 
     # 7. Official Approved Footer
     draw_approved_footer(p)
