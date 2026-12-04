@@ -168,6 +168,24 @@ def get_training_cert_text(ta):
    return text
 
 
+def is_second_attempt(test, mdluser):
+   if not test.training_id:
+      return False
+   from events.models import TestAttendance
+   attempt_ids = list(
+      TestAttendance.objects.filter(
+         test__training_id=test.training_id,
+         mdluser_id=mdluser.id,
+         status__gte=3,
+      )
+      .exclude(mdlattempt_id=0)
+      .exclude(mdlattempt_id__isnull=True)
+      .order_by('created', 'id')
+      .values_list('test_id', flat=True)[:2]
+   )
+   return len(attempt_ids) > 1 and attempt_ids[1] == test.id
+
+
 def get_test_cert_text(test, mdluser, credits=''):
    """
       mdluser : MdlUser obj
