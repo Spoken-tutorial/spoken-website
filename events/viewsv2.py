@@ -51,6 +51,7 @@ from django.core.exceptions import PermissionDenied
 from creation.models import FossAvailableForWorkshop
 import csv
 from cms.sortable import *
+from cms.validators import validate_student_csv_row
 from django.contrib import messages
 from django.template import RequestContext, loader
 from mdldjango.get_or_create_participant import get_or_create_participant
@@ -400,11 +401,12 @@ class StudentBatchCreateView(CreateView):
     # StudentBatch.objects.get(pk=batch_id).update_student_count()
       
     try:
-          skipped, error, warning, write_flag = self.csv_email_validate(form.cleaned_data['csv_file'],form_data.id,studentcount)
-          logger.info("[MASTER_BATCH] Upload processing completed | batch_id=%s | skipped=%s | errors=%s | warnings=%s | write_flag=%s",form_data.id,len(skipped),len(error),len(warning),write_flag)
+      skipped, error, warning, write_flag = self.csv_email_validate(form.cleaned_data['csv_file'], form_data.id, studentcount)
+      logger.info("[MASTER_BATCH] Upload processing completed | batch_id=%s | skipped=%s | errors=%s | warnings=%s | write_flag=%s", form_data.id, len(skipped), len(error), len(warning), write_flag)
     except Exception:
-          logger.exception("[MASTER_BATCH] CSV processing failed | batch_id=%s", form_data.id)
-          raise
+      logger.exception("[MASTER_BATCH] CSV processing failed | batch_id=%s", form_data.id)
+      messages.error(self.request, "An unexpected error occurred while processing the CSV file. Please check the file and try again.")
+      return self.form_invalid(form)
     context = {'error': error, 'warning': warning, 'batch': form_data}
     if error or warning:
       return render(self.request, self.template_name, context)
@@ -447,11 +449,11 @@ class StudentBatchCreateView(CreateView):
         gender = 'Male'
       else:
         gender = 'Female'
-      try:
-        user = User.objects.get(email = email)
-        logger.info("[MASTER_BATCH] Existing Django user found | email=%s | user_id=%s | is_active=%s",email, user.id, user.is_active)
-      except ObjectDoesNotExist:
-        user = User.objects.create_user(username=email,email=email,password=None)
+      user = User.objects.filter(Q(email=email) | Q(username=email)).first()
+      if user:
+        logger.info("[MASTER_BATCH] Existing Django user found | email=%s | user_id=%s | is_active=%s", email, user.id, user.is_active)
+      else:
+        user = User.objects.create_user(username=email, email=email, password=None)
         user.is_active = False
         logger.info("[MASTER_BATCH] New Django user created | email=%s | user_id=%s", email, user.id)
       if user:
@@ -464,8 +466,10 @@ class StudentBatchCreateView(CreateView):
         except:
           logger.exception("[MASTER_BATCH] Failed to assign Student group | email=%s", email)
 
-        student = Student.objects.create(user = user, gender = gender)
-        logger.info("[MASTER_BATCH] Student record created | email=%s | student_id=%s | user_active=%s",email, student.id, user.is_active)
+        student = Student.objects.filter(user=user).first()
+        if not student:
+          student = Student.objects.create(user = user, gender = gender)
+          logger.info("[MASTER_BATCH] Student record created | email=%s | student_id=%s | user_active=%s", email, student.id, user.is_active)
         try:
             logger.info("[MASTER_BATCH] Calling get_or_create_participant | email=%s | category=0", email)
             result = get_or_create_participant(self.organiser, fname, lname, gender, email, 0)
@@ -477,53 +481,83 @@ class StudentBatchCreateView(CreateView):
         return student
     return False
 
-  def csv_email_validate(self, file_data, batch_id , studentcount):
+  def csv_email_validate(self, file_data, batch_id, studentcount):
     skipped = []
     error = []
     warning = []
     write_flag = False
-    stu_row_count = 0
+    added_count = 0
     try:
-      rowcsv = csv.reader(file_data, delimiter=',', quotechar='|')
-      rowcount = len(list(rowcsv))
+      non_empty_lines = [line for line in file_data if line.strip()]
+      rowcount = len(non_empty_lines)
       gencount = studentcount + rowcount
       if rowcount > 500:
         messages.warning(self.request, "MB will accept only 500 students, if number is more than 500, divide the batch and upload under different departments eg. Chemistry1 & Chemistry2")
       if gencount > 500:
         messages.warning(self.request, "Total number of students per Master Batch exceeding. Masterbatch can accept maximum 500 students.")
-      else :
-        csvdata = csv.reader(file_data, delimiter=',', quotechar='|')
-        for row in csvdata:
-          stu_row_count = stu_row_count+1
-          logger.info("[MASTER_BATCH] Processing CSV row | row=%s | email=%s",stu_row_count,row[2].strip().lower() if len(row) > 2 else "MISSING")
-          if len(row) < 4:
-            skipped.append(row)
+      else:
+        for stu_row_count, raw_line in enumerate(file_data, start=1):
+          if not raw_line.strip():
             continue
-          if not self.email_validator(row[2]):
-            error.append(row)
-            continue
-          student = self.get_student(row[2])
-          logger.info("[MASTER_BATCH] Student lookup | row=%s | email=%s | student_exists=%s",stu_row_count,row[2].strip().lower(),bool(student))
-          if not student:
-            student = self.create_student(row[0], row[1], row[2], row[3])
-            logger.info("[MASTER_BATCH] Student processing result | row=%s | email=%s | student_found_or_created=%s",stu_row_count,row[2].strip().lower(),bool(student))
-          if student:
-            try:
-              smrec = StudentMaster.objects.get(student=student, moved=False)
+          try:
+            row, row_error, email_only_error = validate_student_csv_row(raw_line, stu_row_count)
+            if row_error:
+              logger.warning("[MASTER_BATCH] Row validation failed | row=%s | error=%s", stu_row_count, row_error)
+              messages.error(self.request, row_error)
+              if email_only_error and row:
+                error.append(row)
+              elif row is not None:
+                skipped.append(row)
+              continue
+
+            email_val = row[2].strip().lower()
+            logger.info("[MASTER_BATCH] Processing CSV row | row=%s | email=%s", stu_row_count, email_val)
+            if not self.email_validator(row[2]):
+              messages.error(self.request, f"Row {stu_row_count}: Email '{row[2].strip()}' is invalid.")
+              error.append(row)
+              continue
+
+            student = self.get_student(row[2])
+            logger.info("[MASTER_BATCH] Student lookup | row=%s | email=%s | student_exists=%s", stu_row_count, email_val, bool(student))
+            if not student:
+              if User.objects.filter(Q(email=email_val) | Q(username=email_val)).exists():
+                logger.warning("[MASTER_BATCH] Username/email already exists | row=%s | email=%s", stu_row_count, email_val)
+                messages.error(self.request, f"Row {stu_row_count}: Username/email '{email_val}' already exists.")
+                skipped.append(row)
+                continue
+              student = self.create_student(row[0], row[1], row[2], row[3])
+              logger.info("[MASTER_BATCH] Student processing result | row=%s | email=%s | student_found_or_created=%s", stu_row_count, email_val, bool(student))
+            if not student:
+              messages.error(self.request, f"Row {stu_row_count}: Missing or invalid student details for '{email_val}'.")
+              skipped.append(row)
+              continue
+
+            smrec = StudentMaster.objects.filter(student=student, moved=False).first()
+            if smrec:
               if int(batch_id) == int(smrec.batch_id):
-                row.append('Already exists in this batch.')
+                existing_msg = 'Already exists in this batch.'
               else:
-                row.append('Already exists in %s, %s' % (smrec.batch, smrec.batch.academic))
+                existing_msg = 'Already exists in %s, %s' % (smrec.batch, smrec.batch.academic)
+              row.append(existing_msg)
+              messages.warning(self.request, f"Row {stu_row_count}: Username/email '{email_val}' already exists ({existing_msg}).")
               warning.append(row)
               continue
-            except ObjectDoesNotExist:
-              StudentMaster.objects.create(student=student, batch_id=batch_id)
-              write_flag = True
+
+            StudentMaster.objects.create(student=student, batch_id=batch_id)
+            write_flag = True
+            added_count += 1
+          except Exception:
+            logger.exception("[MASTER_BATCH] Error processing CSV row | batch_id=%s | row=%s", batch_id, stu_row_count)
+            messages.error(self.request, f"Row {stu_row_count}: Could not process this student entry. Please check the details and try again.")
+            skipped.append([raw_line])
+            continue
 
         StudentBatch.objects.get(pk=batch_id).update_student_count()
+        if added_count > 0:
+          messages.success(self.request, f"Successfully added {added_count} student(s) to the batch.")
     except Exception:
-        logger.exception("[MASTER_BATCH] CSV validation exception | batch_id=%s", batch_id)
-        messages.warning(self.request,"The file you uploaded is not a valid CSV file, please add a valid CSV file")
+      logger.exception("[MASTER_BATCH] CSV validation exception | batch_id=%s", batch_id)
+      messages.warning(self.request, "The file you uploaded is not a valid CSV file, please add a valid CSV file")
     return skipped, error, warning, write_flag
 
 class StudentBatchUpdateView(UpdateView):
