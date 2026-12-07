@@ -457,7 +457,7 @@ class TestAttendance(models.Model):
   count = models.PositiveSmallIntegerField(default=0)
   status = models.PositiveSmallIntegerField(default=0)
   mdlgrade = models.DecimalField(max_digits=12, decimal_places=5, default=0.00)
-  is_cancelled = models.BooleanField(default=False)
+  is_cancel = models.BooleanField(default=False)
   cancelled_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
   cancelled_at = models.DateTimeField(null=True, blank=True)
   created = models.DateTimeField(auto_now_add = True)
