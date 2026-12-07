@@ -202,13 +202,13 @@ def get_transparent_stamp_path(stamp_img_path):
         return stamp_img_path
 
 
-def draw_signature_and_stamp(p, sig_path, stamp_path, sig_x=54, sig_y=220):
+def draw_signature_and_stamp(p, sig_path, stamp_path, sig_x=54, sig_y=218):
     # for stamp and coordinator signature side by side
     stamp_path = get_transparent_stamp_path(stamp_path)
     if stamp_path and os.path.exists(stamp_path):
-        p.drawImage(stamp_path, sig_x + 96, sig_y - 6, width=50, height=46, mask='auto')
+        p.drawImage(stamp_path, sig_x + 154, sig_y - 2, width=66, height=66, mask='auto')
     if sig_path and os.path.exists(sig_path):
-        p.drawImage(sig_path, sig_x, sig_y, width=96, height=33, mask='auto')
+        p.drawImage(sig_path, sig_x, sig_y, width=146, height=35, mask='auto')
 
 
 def get_school_signature_path():
@@ -538,7 +538,7 @@ def generate_college_receipt_pdf(payment):
     # Signature & Stamp
     sig_img_path = os.path.join(settings.MEDIA_ROOT, 'signature.png')
     stamp_img_path = os.path.join(settings.MEDIA_ROOT, 'stamp.png')
-    draw_signature_and_stamp(p, sig_img_path, stamp_img_path, sig_x=54, sig_y=230)
+    draw_signature_and_stamp(p, sig_img_path, stamp_img_path, sig_x=54, sig_y=218)
         
     # Coordinator Info
     p.setFont("Helvetica-Bold", 10)
@@ -679,7 +679,7 @@ def generate_school_receipt_pdf(payment):
     stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp_schools.png')
     if not os.path.exists(stamp_school_path):
         stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp.png')
-    draw_signature_and_stamp(p, sig_school_path, stamp_school_path, sig_x=54, sig_y=230)
+    draw_signature_and_stamp(p, sig_school_path, stamp_school_path, sig_x=54, sig_y=218)
         
     # Coordinator Info (Mrs. Nidhi Sony)
     p.setFont("Helvetica-Bold", 10)
@@ -845,7 +845,7 @@ def generate_college_loa_pdf(payment):
 
     sig_img_path = os.path.join(settings.MEDIA_ROOT, 'signature.png')
     stamp_img_path = os.path.join(settings.MEDIA_ROOT, 'stamp.png')
-    draw_signature_and_stamp(p, sig_img_path, stamp_img_path, sig_x=54, sig_y=220)
+    draw_signature_and_stamp(p, sig_img_path, stamp_img_path, sig_x=54, sig_y=208)
 
     p.setFont("Helvetica-Bold", 10)
     p.setFillColor(colors.HexColor('#000000'))
@@ -987,7 +987,7 @@ def generate_school_loa_pdf(payment):
     stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp_schools.png')
     if not os.path.exists(stamp_school_path):
         stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp.png')
-    draw_signature_and_stamp(p, sig_school_path, stamp_school_path, sig_x=54, sig_y=220)
+    draw_signature_and_stamp(p, sig_school_path, stamp_school_path, sig_x=54, sig_y=208)
 
     p.setFont("Helvetica-Bold", 10)
     p.setFillColor(colors.HexColor('#000000'))
@@ -1230,9 +1230,9 @@ def generate_college_loc_pdf(payment, academic_year=None, report_type=None):
     has_stamp = os.path.exists(stamp_img_path)
 
     if has_sig or has_stamp:
-        sig_cell = Image(sig_img_path, width=96, height=33) if has_sig else Paragraph("", body_style)
-        stamp_cell = Image(stamp_img_path, width=50, height=46) if has_stamp else Paragraph("", body_style)
-        sig_tbl = Table([[sig_cell, stamp_cell]], colWidths=[96, 54], hAlign='LEFT')
+        sig_cell = Image(sig_img_path, width=146, height=35) if has_sig else Paragraph("", body_style)
+        stamp_cell = Image(stamp_img_path, width=66, height=66) if has_stamp else Paragraph("", body_style)
+        sig_tbl = Table([[sig_cell, stamp_cell]], colWidths=[154, 66], hAlign='LEFT')
         sig_tbl.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'BOTTOM'),
             ('LEFTPADDING', (0,0), (-1,-1), 0),
@@ -1528,9 +1528,9 @@ def generate_school_loc_pdf(payment, academic_year=None, report_type=None):
     has_stamp = os.path.exists(stamp_school_path)
 
     if has_sig or has_stamp:
-        sig_cell = Image(sig_school_path, width=96, height=33) if has_sig else Paragraph("", body_style)
-        stamp_cell = Image(stamp_school_path, width=50, height=46) if has_stamp else Paragraph("", body_style)
-        sig_tbl = Table([[sig_cell, stamp_cell]], colWidths=[96, 54], hAlign='LEFT')
+        sig_cell = Image(sig_school_path, width=146, height=35) if has_sig else Paragraph("", body_style)
+        stamp_cell = Image(stamp_school_path, width=66, height=66) if has_stamp else Paragraph("", body_style)
+        sig_tbl = Table([[sig_cell, stamp_cell]], colWidths=[154, 66], hAlign='LEFT')
         sig_tbl.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'BOTTOM'),
             ('LEFTPADDING', (0,0), (-1,-1), 0),
@@ -1775,7 +1775,7 @@ def generate_college_appreciation_pdf(payment, organiser=None, organiser_id=None
 
     sig_img_path = os.path.join(settings.MEDIA_ROOT, 'signature.png')
     stamp_img_path = os.path.join(settings.MEDIA_ROOT, 'stamp.png')
-    draw_signature_and_stamp(p, sig_img_path, stamp_img_path, sig_x=54, sig_y=205)
+    draw_signature_and_stamp(p, sig_img_path, stamp_img_path, sig_x=54, sig_y=193)
 
     p.setFont("Helvetica-Bold", 10)
     p.setFillColor(colors.HexColor('#000000'))
@@ -1954,7 +1954,7 @@ def generate_school_appreciation_pdf(payment, organiser=None, organiser_id=None)
     stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp_schools.png')
     if not os.path.exists(stamp_school_path):
         stamp_school_path = os.path.join(settings.MEDIA_ROOT, 'stamp.png')
-    draw_signature_and_stamp(p, sig_school_path, stamp_school_path, sig_x=54, sig_y=205)
+    draw_signature_and_stamp(p, sig_school_path, stamp_school_path, sig_x=54, sig_y=193)
 
     p.setFont("Helvetica-Bold", 10)
     p.setFillColor(colors.HexColor('#000000'))
