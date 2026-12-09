@@ -2500,7 +2500,9 @@ def test_participant_ceritificate(request, wid, participant_id):
     # height = get_aspect_height(imgPath, 160)
     # imgDoc.drawImage(imgPath, 600, 95, 160, height)    ## at (399,760) with size 160x160
 
-    credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp<b>Score:</b> "+str('{:.2f}'.format(cert_score))+"%</p>"
+    second_attempt = is_second_attempt(ta.test, mdluser)
+    score_label = "<b>*Score:</b> " if second_attempt else "<b>Score:</b> "
+    credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp"+score_label+str('{:.2f}'.format(cert_score))+"%</p>"
 
     #paragraphe
     text = get_test_cert_text(ta.test, mdluser, credits=credits)
@@ -2537,14 +2539,14 @@ def test_participant_ceritificate(request, wid, participant_id):
     content_y = get_adjusted_content_y(name, foss, 6.5 * cm)
     p.drawOn(imgDoc, x_start, content_y)
 
-    if is_second_attempt(ta.test, mdluser):
+    if second_attempt:
         attempt_style = ParagraphStyle(
             name='second_attempt_note',
             fontSize=11,
             leading=14,
             alignment=1,
         )
-        attempt_p = Paragraph("<b>Scored during the 2nd attempt.</b>", attempt_style)
+        attempt_p = Paragraph("<b>*Scored during the 2nd attempt.</b>", attempt_style)
         attempt_p.wrap(842, 50)
         attempt_p.drawOn(imgDoc, 0, 90)
 
@@ -2660,7 +2662,9 @@ def test_participant_ceritificate_all(request, testid):
 
         imgDoc.drawImage(imgPath,signature_x,signature_y,signature_width,signature_height,mask='auto')
 
-        credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp<b>Score:</b> "+str('{:.2f}'.format(cert_score))+"%</p>"
+        second_attempt = is_second_attempt(ta.test, mdluser)
+        score_label = "<b>*Score:</b> " if second_attempt else "<b>Score:</b> "
+        credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp"+score_label+str('{:.2f}'.format(cert_score))+"%</p>"
 
         #paragraphe
         text = get_test_cert_text(ta.test, mdluser, credits=credits)
@@ -2682,14 +2686,14 @@ def test_participant_ceritificate_all(request, testid):
         content_y = get_adjusted_content_y(name,foss,6.5 * cm)
         p.drawOn(imgDoc,x_start,content_y)
 
-        if is_second_attempt(ta.test, mdluser):
+        if second_attempt:
             attempt_style = ParagraphStyle(
                 name='second_attempt_note',
                 fontSize=11,
                 leading=14,
                 alignment=1,
             )
-            attempt_p = Paragraph("<b>Scored during the 2nd attempt.</b>", attempt_style)
+            attempt_p = Paragraph("<b>*Scored during the 2nd attempt.</b>", attempt_style)
             attempt_p.wrap(842, 50)
             attempt_p.drawOn(imgDoc, 0, 90)
 
