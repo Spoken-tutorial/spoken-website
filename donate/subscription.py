@@ -3,7 +3,7 @@ from django.core.urlresolvers import reverse
 from events.models import AcademicCenter, \
 AcademicKey, AcademicPaymentStatus, Organiser, StudentMaster
 from .models import AcademicSubscription, HDFCTransactionDetails, AcademicSubscriptionDetail, CdFossLanguages, PaymentTransaction
-from training.models import Participant
+from training.models import ILWCourseFossLevel, Participant
 from django.http import JsonResponse
 import hashlib
 import time
@@ -320,7 +320,8 @@ def has_cdcontent_access(user,foss,lang):
     return False
 
 def has_ilw_access(user, foss, lang):
-    return Participant.objects.filter(event__course__foss=foss,user=user,payment_status__status=1).exists()
+    course_ids = ILWCourseFossLevel.objects.filter(foss=foss).values_list('course_id', flat=True)
+    return Participant.objects.filter(event__course_id__in=course_ids,user=user,payment_status__status=1).exists()
 
 def check_auth_external_roles(user, foss, lang):
     # check if user has organiser role and belongs to paid college
