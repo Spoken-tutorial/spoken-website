@@ -435,7 +435,8 @@ class Test(models.Model):
   def get_test_attendance_count(self):
     return TestAttendance.objects.filter(
       test_id=self.id,
-      status__gte=2
+      status__gte=2,
+      is_cancel=False
     ).count()
 
   def update_test_participant_count(self):

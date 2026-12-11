@@ -57,7 +57,7 @@ def participant_count(objects, category):
         except Exception as e:
             return 0
     elif category == 'Test':
-        count = objects.testattendance_set.all().count()
+        count = objects.testattendance_set.filter(is_cancel=False).count()
         if  not count:
             if objects.training:
                 return objects.training.participants
@@ -116,6 +116,8 @@ def can_download_workshop_certificate(key, training):
 def can_enter_test(key, testcode):
     try:
         ta = TestAttendance.objects.get(mdluser_id=key, test_id=testcode)
+        if ta.is_cancel:
+            return -1
         mdl = MdlQuizGrades.objects.filter(quiz=ta.mdlquiz_id, userid=key).order_by('-grade').first()
         if mdl and mdl.grade >= 40:
             return 3 # test completed with pass grade of 40 or more for given quiz 

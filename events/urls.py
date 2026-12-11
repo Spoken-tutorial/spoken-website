@@ -79,6 +79,7 @@ urlpatterns = [
     
     #url(r'^test/subscribe/(\d+)/(\d+)/$',  test_student_subscribe', name='test_student_subscribe'),
     url(r'^test/(\d+)/participant/$',  test_participant, name='test_participant'),
+    url(r'^test/(?P<tid>\d+)/cancel-selected-participants/$',cancel_selected_participants,name='cancel_selected_participants'),
     url(r'^test/(\d+)/participant/csv/$',  test_participant_csv, name='test_participant_csv'),
     url(r'^test/participant/certificate/(\d+)/(\d+)/$',  test_participant_ceritificate, name='test_participant_ceritificate'),
     url(r'^test/participant/certificate/all/(\d+)/$',  test_participant_ceritificate_all, name='test_participant_ceritificate_all'),
