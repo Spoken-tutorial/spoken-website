@@ -14,7 +14,7 @@ from django.core.serializers import serialize
 from django.db.models import Q, Count
 from django.contrib.auth.models import User
 from django.urls import reverse
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 # Python imports
 from datetime import datetime,date
@@ -56,6 +56,7 @@ from reportlab.platypus import Paragraph
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.utils import ImageReader
 from PyPDF2 import PdfFileWriter, PdfFileReader
 from io import BytesIO
 from django.conf import settings
@@ -1263,13 +1264,33 @@ class EventTrainingCertificateView(FDPTrainingCertificate, View):
 class BatchTrainingCertificateView(FDPTrainingCertificate, View):
     def post(self, request, *args, **kwargs):
         eventid = request.POST.get("eventid")
-        event = get_object_or_404(TrainingEvents, id=eventid)
+        event = get_object_or_404(TrainingEvents.objects.select_related('course', 'host_college'), id=eventid)
 
         if event.download_access != request.user.email:
             messages.error(request, "Permission Denied!")
             return HttpResponseRedirect("/")
 
-        participants = Participant.objects.filter(event=event)
+        participants = Participant.objects.filter(event=event).select_related('user', 'college')
+        attendance_participant_ids = set(
+            EventAttendance.objects.filter(event=event).values_list('participant_id', flat=True)
+        )
+        successful_user_ids = set(
+            Participant.objects.filter(event=event).filter(
+                Q(payment_status__status=1)
+                | Q(payment_status__transaction__order_status="CHARGED")
+                | Q(registartion_type__in=(1, 3))
+            ).values_list('user_id', flat=True)
+        )
+
+        signature_path = get_signature(event.event_start_date)
+        signature_img = ImageReader(signature_path)
+        height = get_aspect_height(signature_path, 160)
+        template_path = get_ilw_certificate(event, 'training')
+        with open(template_path, "rb") as f:
+            template_bytes = f.read()
+        foss_list_str = format_foss_list(get_course_foss_names(event.course))
+        body_style = ParagraphStyle(name='body', fontSize=16, leading=30, alignment=0, spaceAfter=20)
+        _, page_height = A4
 
         output = PdfFileWriter()
         response = HttpResponse(content_type='application/pdf')
@@ -1277,8 +1298,8 @@ class BatchTrainingCertificateView(FDPTrainingCertificate, View):
 
         page_count = 0
         for participant in participants:
-            attendance_marked = (participant.reg_approval_status == 1) or EventAttendance.objects.filter(event=event, participant=participant).exists()
-            if attendance_marked and registartion_successful(participant.user, event):
+            attendance_marked = (participant.reg_approval_status == 1) or (participant.id in attendance_participant_ids)
+            if attendance_marked and (participant.user_id in successful_user_ids):
                 user = participant.user
 
                 canvas_buffer = BytesIO()
@@ -1287,24 +1308,22 @@ class BatchTrainingCertificateView(FDPTrainingCertificate, View):
                 if event.event_type != "INTERN":
                     pdf_canvas.drawCentredString(405, 470, "Certificate of Participation")
 
-                signature_path = get_signature(event.event_start_date)
-                height = get_aspect_height(signature_path, 160)
-                pdf_canvas.drawImage(signature_path, 600, 100, 160, height)
+                pdf_canvas.drawImage(signature_img, 600, 100, 160, height)
 
                 pdf_canvas.setFillColorRGB(211, 211, 211)
                 pdf_canvas.setFont('Helvetica', 10, leading=None)
                 pdf_canvas.drawString(10, 6, '')
 
-                body_style = ParagraphStyle(name='body', fontSize=16, leading=30, alignment=0, spaceAfter=20)
-                body = Paragraph(get_training_certi_text(event, user), body_style)
-                _, page_height = A4
+                body = Paragraph(
+                    get_training_certi_text(event, user, participant=participant, foss_list_str=foss_list_str),
+                    body_style,
+                )
                 _, body_height = body.wrap(650, 200)
                 body.drawOn(pdf_canvas, 4.2 * cm, page_height - 15.5 * cm - body_height)
 
                 pdf_canvas.save()
 
-                template_path = get_ilw_certificate(event, 'training')
-                page = PdfFileReader(open(template_path, "rb")).getPage(0)
+                page = PdfFileReader(BytesIO(template_bytes)).getPage(0)
                 page.mergePage(PdfFileReader(BytesIO(canvas_buffer.getvalue())).getPage(0))
 
                 output.addPage(page)
@@ -1937,17 +1956,15 @@ class EventTestCertificateView(ILWTestCertificate, View):
 class BatchTestCertificateView(ILWTestCertificate, View):
     def post(self, request, *args, **kwargs):
         eventid = request.POST.get("eventid")
-        event = get_object_or_404(TrainingEvents, id=eventid)
+        event = get_object_or_404(TrainingEvents.objects.select_related('course', 'host_college'), id=eventid)
 
         if event.download_access != request.user.email:
             messages.error(request, "Permission Denied!")
             return HttpResponseRedirect("/")
 
         # Run sync for all participants of this event
-        from training.helpers import sync_and_check_test_status
-        all_test_statuses = EventTestStatus.objects.filter(event=event)
-        for ts in all_test_statuses:
-            sync_and_check_test_status(ts)
+        from training.helpers import bulk_sync_test_statuses
+        bulk_sync_test_statuses(event)
 
         output = PdfFileWriter()
         response = HttpResponse(content_type='application/pdf')
@@ -1959,11 +1976,24 @@ class BatchTestCertificateView(ILWTestCertificate, View):
         passing_tests = EventTestStatus.objects.filter(
             event=event,
             mdlgrade__gte=settings.PASS_GRADE
-        ).order_by('participant_id', '-mdlgrade')
+        ).select_related('participant', 'participant__user', 'participant__college', 'fossid').order_by('participant_id', '-mdlgrade')
+
+        signature_path = get_signature(event.event_start_date)
+        signature_img = ImageReader(signature_path)
+        height = get_aspect_height(signature_path, 160)
+        template_path = get_ilw_certificate(event, 'test')
+        with open(template_path, "rb") as f:
+            template_bytes = f.read()
+        verify_url = SPOKEN_BASE_URL + "/training/verify-ilwtest-certificate/"
+        event_end_date_str = event.event_end_date.strftime('%d %B %Y')
+        body_style = ParagraphStyle(name='body', fontSize=16, leading=30, alignment=0, spaceAfter=20)
+        _, page_height = A4
 
         # Track (user_id, fossid) pairs already processed to avoid duplicates.
         # For HN events, fossid is irrelevant so we key on user_id alone.
         seen = set()
+        new_cert_statuses = []
+        existing_cert_ids = []
 
         for teststatus in passing_tests:
             user = teststatus.participant.user
@@ -1974,8 +2004,10 @@ class BatchTestCertificateView(ILWTestCertificate, View):
 
             if not teststatus.cert_code:
                 teststatus.cert_code = str(teststatus.participant_id) + id_generator(10 - len(str(teststatus.participant_id)))
-            teststatus.part_status = 3
-            teststatus.save()
+                teststatus.part_status = 3
+                new_cert_statuses.append(teststatus)
+            elif teststatus.part_status != 3:
+                existing_cert_ids.append(teststatus.id)
 
             canvas_buffer = BytesIO()
             pdf_canvas = canvas.Canvas(canvas_buffer)
@@ -1984,9 +2016,7 @@ class BatchTestCertificateView(ILWTestCertificate, View):
             if event.event_type != "INTERN":
                 pdf_canvas.drawCentredString(405, 470, "Certificate for Completion of Training")
 
-            signature_path = get_signature(event.event_start_date)
-            height = get_aspect_height(signature_path, 160)
-            pdf_canvas.drawImage(signature_path, 600, 100, 160, height)
+            pdf_canvas.drawImage(signature_img, 600, 100, 160, height)
 
             if event.event_type == "INTERN":
                 pdf_canvas.setFillColorRGB(0, 0, 0)
@@ -2000,9 +2030,6 @@ class BatchTestCertificateView(ILWTestCertificate, View):
 
             if teststatus.participant.apaar_id:
                 apaar_text = f"    APAAR ID {teststatus.participant.apaar_id}"
-
-            verify_url = SPOKEN_BASE_URL + "/training/verify-ilwtest-certificate/"
-			
 
             if event.event_type == "INTERN":
                 pdf_canvas.setFillColorRGB(0, 0, 0)
@@ -2024,26 +2051,30 @@ class BatchTestCertificateView(ILWTestCertificate, View):
             pdf_canvas.drawString(
                 link_x + 50,
                 link_y,
-                "or visit " + SPOKEN_BASE_URL + "/training/verify-ilwtest-certificate/"
+                "or visit " + verify_url
             )
 
             pdf_canvas.setFillColorRGB(0, 0, 0)
-            pdf_canvas.drawCentredString(150, 115, event.event_end_date.strftime('%d %B %Y'))
+            pdf_canvas.drawCentredString(150, 115, event_end_date_str)
 
-            body_style = ParagraphStyle(name='body', fontSize=16, leading=30, alignment=0, spaceAfter=20)
-            body = Paragraph(get_test_certi_text(event, user, teststatus), body_style)
-            _, page_height = A4
+            body = Paragraph(get_test_certi_text(event, user, teststatus, participant=teststatus.participant), body_style)
             _, body_height = body.wrap(650, 200)
             body.drawOn(pdf_canvas, 4.2 * cm, page_height - 15.5 * cm - body_height)
 
             pdf_canvas.save()
 
-            template_path = get_ilw_certificate(event, 'test')
-            page = PdfFileReader(open(template_path, "rb")).getPage(0)
+            page = PdfFileReader(BytesIO(template_bytes)).getPage(0)
             page.mergePage(PdfFileReader(BytesIO(canvas_buffer.getvalue())).getPage(0))
 
             output.addPage(page)
             page_count += 1
+
+        if existing_cert_ids:
+            EventTestStatus.objects.filter(id__in=existing_cert_ids).update(part_status=3)
+        if new_cert_statuses:
+            with transaction.atomic():
+                for ts in new_cert_statuses:
+                    ts.save(update_fields=['cert_code', 'part_status'])
 
         if page_count == 0:
             messages.error(request, "No eligible participants found for test certificates.")
