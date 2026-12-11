@@ -454,6 +454,8 @@ class TestAttendance(models.Model):
   mdlquiz_id = models.PositiveIntegerField(default=0)
   mdlattempt_id = models.PositiveIntegerField(default=0)
   password = models.CharField(max_length = 100, null=True)
+  # Alternate certificate code retained to rectify the 30-Oct-2026 code reset issue.
+  alt_password = models.CharField(max_length=100, null=True)
   count = models.PositiveSmallIntegerField(default=0)
   status = models.PositiveSmallIntegerField(default=0)
   mdlgrade = models.DecimalField(max_digits=12, decimal_places=5, default=0.00)
