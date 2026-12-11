@@ -103,8 +103,7 @@ def index(request):
             past_test = None
             ongoing_test = None
             tests = TestAttendance.objects.filter(
-                mdluser_id=mdluser.id,
-                is_cancel=False
+                mdluser_id=mdluser.id
             ).values_list('test_id', flat=True)
             if category == 3:
                 upcoming_workshop = []

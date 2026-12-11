@@ -436,8 +436,7 @@ class Test(models.Model):
     return TestAttendance.objects.filter(
       test_id=self.id,
       status__gte=2,
-      is_cancel=False
-    ).count()
+    ).exclude(status__in=[5, 6]).count()
 
   def update_test_participant_count(self):
     self.participant_count = self.get_test_attendance_count()
@@ -457,10 +456,11 @@ class TestAttendance(models.Model):
   password = models.CharField(max_length = 100, null=True)
   count = models.PositiveSmallIntegerField(default=0)
   status = models.PositiveSmallIntegerField(default=0)
+  # {0:'Waiting for Attendance', 1:'Ready for test', 2:'Ongoing Test',
+  #  3:'Test Completed', 4:'Certificate Issued', 5:'Cancellation Pending', 6:'Cancelled'}
   mdlgrade = models.DecimalField(max_digits=12, decimal_places=5, default=0.00)
-  is_cancel = models.BooleanField(default=False)
-  cancelled_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
-  cancelled_at = models.DateTimeField(null=True, blank=True)
+  cancelled_by = JSONField(default=dict, null=True, blank=True)
+  cancelled_at = JSONField(default=dict, null=True, blank=True)
   created = models.DateTimeField(auto_now_add = True)
   updated = models.DateTimeField(auto_now = True)
   class Meta(object):

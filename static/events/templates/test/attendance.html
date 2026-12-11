@@ -33,6 +33,8 @@
                     <option value="2" {% if request.GET.status == '2' %}selected{% endif %}>Test ongoing</option>
                     <option value="3" {% if request.GET.status == '3' %}selected{% endif %}>Test completed</option>
                     <option value="4" {% if request.GET.status == '4' %}selected{% endif %}>Certificate issued</option>
+                    <option value="5" {% if request.GET.status == '5' %}selected{% endif %}>Cancellation Pending</option>
+                    <option value="6" {% if request.GET.status == '6' %}selected{% endif %}>Cancelled</option>
                 </select>
             </div>
         </div>

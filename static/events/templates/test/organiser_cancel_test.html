@@ -1,0 +1,135 @@
+{% extends 'spoken/templates/base.html' %}
+{% load static %}
+{% load mdldata %}
+{% block title %}Cancel Test{% endblock %}
+{% block heading %}
+    <i class="fa fa-ban"></i> Cancel Test <a href="{% url 'events:events_dashboard' %}" class="pull-right">Dashboard</a>
+{% endblock %}
+{% block content %}
+<div class="row well" style="margin-bottom: 20px;">
+    <form method="get" action="" class="form-inline">
+        <div class="form-group" style="margin-right: 12px;">
+            <label for="id_foss" style="margin-right: 6px;">FOSS</label>
+            <select name="foss" id="id_foss" class="form-control" required>
+                <option value="">---------</option>
+                {% for foss in foss_list %}
+                    <option value="{{ foss.id }}" {% if selected_foss == foss.id %}selected{% endif %}>{{ foss.foss }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group" style="margin-right: 12px;">
+            <label for="id_test_id" style="margin-right: 6px;">Test ID</label>
+            <input type="text" name="test_id" id="id_test_id" class="form-control" value="{{ raw_test_id }}" placeholder="Enter Test ID" required>
+        </div>
+        <button type="submit" class="btn btn-primary">Fetch Students</button>
+    </form>
+</div>
+
+{% if test %}
+    <div class="bs-callout bs-callout-info" style="margin-bottom: 20px;">
+        <dl class="dl-horizontal" style="margin-bottom: 0;">
+            <dt>Institution</dt>
+            <dd>{{ test.academic }}, {{ test.academic.state }}</dd>
+            <dt>FOSS</dt>
+            <dd>{{ test.foss.foss }}</dd>
+            <dt>Test ID</dt>
+            <dd>{{ test.id }}{% if test.test_code %} ({{ test.test_code }}){% endif %}</dd>
+            <dt>Date &amp; Time</dt>
+            <dd>{{ test.tdate|date:"d M Y" }} {{ test.ttime }}</dd>
+        </dl>
+    </div>
+
+    {% if collection %}
+        <form method="post" action="" id="organiserCancelForm">
+            {% csrf_token %}
+            <input type="hidden" name="foss" value="{{ selected_foss }}">
+            <input type="hidden" name="test_id" value="{{ raw_test_id }}">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                <div>
+                    <button type="button" id="checkAll" class="btn btn-success btn-sm" aria-pressed="false">Check All</button>
+                    <input type="text" id="studentSearch" class="form-control input-sm" style="display: inline-block; width: 240px; margin-left: 8px;" placeholder="Search students...">
+                </div>
+                <button type="button" id="submitCancelRequest" class="btn btn-danger btn-sm">
+                    Send Cancellation Request
+                </button>
+            </div>
+            <div style="overflow-x: auto;">
+                <table id="cancelStudentTable" class="table table-striped table-hover table-bordered">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Check</th>
+                            <th>First Name</th>
+                            <th>Last Name</th>
+                            <th>Email Id</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in collection %}
+                            {% with mdluser=record.mdluser_id|get_mdluser_details %}
+                            <tr>
+                                <td>{{ forloop.counter }}</td>
+                                <td>
+                                    {% if record.status == 5 %}
+                                        <span class="label label-warning">Cancellation Pending</span>
+                                    {% elif record.status == 6 %}
+                                        <span class="label label-danger">Cancelled</span>
+                                    {% else %}
+                                        <input type="checkbox" name="participant_ids" class="participant-checkbox" value="{{ record.id }}">
+                                    {% endif %}
+                                </td>
+                                <td>{% if record.mdluser_firstname %}{{ record.mdluser_firstname }}{% else %}{{ mdluser.firstname }}{% endif %}</td>
+                                <td>{% if record.mdluser_lastname %}{{ record.mdluser_lastname }}{% else %}{{ mdluser.lastname }}{% endif %}</td>
+                                <td>{{ mdluser.email }}</td>
+                                <td>
+                                    {% if record.status == 0 %}Waiting for Attendance
+                                    {% elif record.status == 1 %}Ready for test
+                                    {% elif record.status == 2 %}Ongoing Test
+                                    {% elif record.status == 3 %}Test Completed
+                                    {% elif record.status == 4 %}Certificate Issued
+                                    {% elif record.status == 5 %}Cancellation Pending
+                                    {% elif record.status == 6 %}Cancelled
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endwith %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </form>
+    {% else %}
+        <p class="no-record">No student found for this test!</p>
+    {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block compressinlinejsblock %}
+<script>
+$(document).ready(function () {
+    $('#studentSearch').on('keyup', function () {
+        var value = $(this).val().toLowerCase();
+        $('#cancelStudentTable tbody tr').each(function () {
+            $(this).toggle($(this).text().toLowerCase().indexOf(value) !== -1);
+        });
+    });
+    $('#checkAll').click(function () {
+        var checkboxes = $('.participant-checkbox');
+        var allChecked = checkboxes.length > 0 && checkboxes.filter(':checked').length === checkboxes.length;
+        checkboxes.prop('checked', !allChecked);
+        $(this).text(!allChecked ? 'Uncheck All' : 'Check All').attr('aria-pressed', !allChecked ? 'true' : 'false');
+    });
+    $('#submitCancelRequest').click(function () {
+        var selected = $('.participant-checkbox:checked').length;
+        if (selected === 0) {
+            alert('Please select at least one student.');
+            return;
+        }
+        if (confirm('Send cancellation request for ' + selected + ' student(s) to the Training Manager?')) {
+            $('#organiserCancelForm').submit();
+        }
+    });
+});
+</script>
+{% endblock %}
