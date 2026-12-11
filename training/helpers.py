@@ -250,18 +250,21 @@ def get_ilw_certificate(event, cert_type):
         template = "fdptr-certificate_edupyramids.pdf" if cert_type == "training" else "Blank-Certificate_edupyramids.pdf"
     return os.path.join(settings.MEDIA_ROOT, template)
 
-def get_training_certi_text(event, user):
+def get_training_certi_text(event, user, participant=None, foss_list_str=None):
     participantname = f"{user.first_name} {user.last_name}"
+    if foss_list_str is None:
+        foss_list_str = format_foss_list(get_course_foss_names(event.course))
     if event.is_swayam:
-        participant = Participant.objects.filter(
-            user=user, event=event, reg_approval_status=1
-            ).order_by('-created').first()
+        if participant is None:
+            participant = Participant.objects.filter(
+                user=user, event=event, reg_approval_status=1
+                ).order_by('-created').first()
         training_start = event.event_start_date
         training_end = event.event_end_date
         formatted_start_date = training_start.strftime("%d-%m-%Y")
         formatted_end_date = training_end.strftime("%d-%m-%Y")
         course_name = f" {event.course.name}" if event.is_course else ""
-        foss_list = format_foss_list(get_course_foss_names(event.course))
+        foss_list = foss_list_str
         college_name = participant.college.institution_name
         
         return f"""This is to certify that <b>{participantname}</b> has participated in Student Training Programme
@@ -277,12 +280,13 @@ This training is offered through SWAYAM Plus by EduPyramids, SINE, IIT Bombay.
     formatted_end_date = training_end.strftime("%d-%m-%Y")
     organization = get_organization(training_start)
     participantname = f"{user.first_name} {user.last_name}"
-    participant = Participant.objects.filter(
-        user=user, event=event, reg_approval_status=1
-        ).order_by('-created').first()
     
     text = ""
     if event.event_type == "INTERN": # For internship
+        if participant is None:
+            participant = Participant.objects.filter(
+                user=user, event=event, reg_approval_status=1
+                ).order_by('-created').first()
         course_name_text = ""
         if event.is_course:
             label = "topic" if event.event_type == "HN" else "FOSS"
@@ -291,7 +295,7 @@ This training is offered through SWAYAM Plus by EduPyramids, SINE, IIT Bombay.
             This is to certify that <b>{participantname}</b> of <b>{participant.college.institution_name}</b> has successfully 
             completed an Internship Programme conducted by EduPyramids, SINE, IIT Bombay, from
             <b>{formatted_start_date} to {formatted_end_date}</b>. During this internship, the student completed
-            self-paced training on{course_name_text} <b>{format_foss_list(get_course_foss_names(event.course))}</b>
+            self-paced training on{course_name_text} <b>{foss_list_str}</b>
             under the supervision of <b>{event.instructor_name}</b>.<br />
 
             This internship is officially approved and recognized by the receiving institution, 
@@ -313,18 +317,18 @@ This training is offered through SWAYAM Plus by EduPyramids, SINE, IIT Bombay.
             text = f"""
             {line1}
             on the course <b>{event.course.name}</b>, which includes the following {label}: 
-            <b>{format_foss_list(get_course_foss_names(event.course))}</b>, 
+            <b>{foss_list_str}</b>, 
             {line2}
             """
         else:
-            foss = format_foss_list(get_course_foss_names(event.course))
+            foss = foss_list_str
             text = f"""{line1}
             on <b>{foss}</b> {line2}"""
 
     return text
 
 
-def get_test_certi_text(event, user, teststatus):
+def get_test_certi_text(event, user, teststatus, participant=None):
     participantname = f"{user.first_name} {user.last_name}"
     if event.is_swayam:
         foss_name = teststatus.fossid.foss
@@ -346,9 +350,6 @@ Credits: <b>{credits}</b> Score: <b>{score}%</b>
     formatted_start_date = training_start.strftime("%d-%m-%Y")
     formatted_end_date = training_end.strftime("%d-%m-%Y")
     organization = get_organization(training_start)
-    participant = Participant.objects.filter(
-        user=user, event=event, reg_approval_status=1
-        ).order_by('-created').first()
     
     text = ""
     if event.event_type == "HN":
@@ -356,6 +357,10 @@ Credits: <b>{credits}</b> Score: <b>{score}%</b>
         <b>{event.course.name}</b> test, remotely conducted by {organization}, under an honour invigilation system.\
         <br /> Self learning through {organization} and passing an online test completes the training programme.<br />"
     elif event.event_type == "INTERN":
+        if participant is None:
+            participant = Participant.objects.filter(
+                user=user, event=event, reg_approval_status=1
+                ).order_by('-created').first()
 
         text = f"""
             This is to certify that <b>{participantname}</b> of <b>{participant.college.institution_name}</b> has successfully \
@@ -423,3 +428,80 @@ def sync_and_check_test_status(teststatus):
         logger.error(f"Error in sync_and_check_test_status: {str(e)}")
 
     return False
+
+
+def bulk_sync_test_statuses(event):
+    from django.db import transaction
+    from django.db.models import Q
+    from ilwmoodle.models import ILWMdlUser, ILWMdlQuizAttempts, ILWMdlQuizGrades
+
+    un_synced = list(
+        EventTestStatus.objects.filter(event=event).filter(
+            Q(part_status__lt=2) | Q(mdlgrade__lt=40.00)
+        )
+    )
+    if not un_synced:
+        return
+
+    try:
+        emails = list({ts.mdlemail.strip() for ts in un_synced if ts.mdlemail})
+        if not emails:
+            return
+        email_variants = list(set(emails) | {e.lower() for e in emails})
+        mdl_users = ILWMdlUser.objects.using('ilwmoodle').filter(email__in=email_variants)
+        email_to_userid = {u.email.strip().lower(): u.id for u in mdl_users if u.email}
+        if not email_to_userid:
+            return
+
+        user_ids = list(set(email_to_userid.values()))
+        attempt_ids = list({ts.mdlattempt_id for ts in un_synced if ts.mdlattempt_id})
+        quiz_ids = list({ts.mdlquiz_id for ts in un_synced if ts.mdlquiz_id})
+        if not attempt_ids or not quiz_ids:
+            return
+
+        finished_attempts = {
+            (a.id, a.quiz, a.userid)
+            for a in ILWMdlQuizAttempts.objects.using('ilwmoodle').filter(
+                id__in=attempt_ids,
+                quiz__in=quiz_ids,
+                userid__in=user_ids,
+            )
+            if a.state and a.state.lower() == 'finished'
+        }
+        if not finished_attempts:
+            return
+
+        grades_map = {
+            (g.quiz, g.userid): g.grade
+            for g in ILWMdlQuizGrades.objects.using('ilwmoodle').filter(
+                quiz__in=quiz_ids,
+                userid__in=user_ids,
+                grade__gte=40.00,
+            )
+        }
+        if not grades_map:
+            return
+
+        to_update = []
+        for ts in un_synced:
+            if not ts.mdlemail:
+                continue
+            mdl_userid = email_to_userid.get(ts.mdlemail.strip().lower())
+            if not mdl_userid:
+                continue
+            if (ts.mdlattempt_id, ts.mdlquiz_id, mdl_userid) not in finished_attempts:
+                continue
+            grade = grades_map.get((ts.mdlquiz_id, mdl_userid))
+            if grade is not None and grade >= 40.00:
+                ts.mdlgrade = grade
+                ts.part_status = 2
+                to_update.append(ts)
+
+        if to_update:
+            with transaction.atomic():
+                for ts in to_update:
+                    ts.save(update_fields=['mdlgrade', 'part_status'])
+    except Exception as e:
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.error(f"Error in bulk_sync_test_statuses: {str(e)}")
