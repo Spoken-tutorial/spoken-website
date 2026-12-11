@@ -24,7 +24,7 @@ from django.db import connection
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group
 from django.contrib import messages
-
+from django.utils import timezone as django_timezone
 from django.shortcuts import render, redirect
 from django.template import RequestContext
 from django.http import HttpResponse, HttpResponseRedirect
@@ -2195,7 +2195,9 @@ def test_approvel(request, role, rid):
         if  not testatten:
             messages.error(request, "Students are processing the test. Check the status for each students!")
             return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
-        t.participant_count = TestAttendance.objects.filter(test_id=t.id, status__gte=2).count()
+        t.participant_count = TestAttendance.objects.filter(
+            test_id=t.id, status__gte=2, is_cancel=False
+        ).count()
 
     t.status = status
     t.save()
@@ -2343,16 +2345,22 @@ def test_attendance(request, tid):
                 print(f"{test.id} - {mdluser.id} already exists")
 
     if ta_status is not None:
-        mdlids = list(TestAttendance.objects.filter(test_id = test.id, status=ta_status).values_list('mdluser_id', flat=True))
+        mdlids = list(TestAttendance.objects.filter(
+            test_id=test.id, status=ta_status, is_cancel=False
+        ).values_list('mdluser_id', flat=True))
     else:
-        mdlids = list(TestAttendance.objects.filter(test_id = test.id).values_list('mdluser_id', flat=True))
+        mdlids = list(TestAttendance.objects.filter(
+            test_id=test.id, is_cancel=False
+        ).values_list('mdluser_id', flat=True))
     wp = None
     mdlids.extend(participant_ids)
 
     if mdlids:
         wp = MdlUser.objects.filter(id__in = mdlids)
     #check can close the test
-    testatten = TestAttendance.objects.filter(test_id=test.id, status__gte=2)
+    testatten = TestAttendance.objects.filter(
+        test_id=test.id, status__gte=2, is_cancel=False
+    )
     enable_close_test = None
     if testatten:
         enable_close_test = True
@@ -2392,7 +2400,12 @@ def test_participant(request, tid=None):
         else:
             test_mdlusers = TestAttendance.objects.filter(test_id=tid)
 
-        context = {'collection' : test_mdlusers, 'test' : t, 'can_download_certificate':can_download_certificate}
+        context = {
+            'collection': test_mdlusers,
+            'test': t,
+            'can_download_certificate': can_download_certificate,
+            'can_cancel_participants': is_resource_person(user),
+        }
         # if training has participants and testattendance has no participants, check if it is in queue
         if test_mdlusers.count() == 0 and TrainingAttend.objects.filter(training=t.training).count() != 0:
             if is_worker_queued(t.id):
@@ -2408,6 +2421,47 @@ def test_participant(request, tid=None):
         #    can_download_certificate = 1
         
         return render(request, 'events/templates/test/test_participant.html', context)
+
+@login_required
+def cancel_selected_participants(request, tid):
+    test = get_object_or_404(Test, id=tid)
+
+    # Permission validation
+    if not is_resource_person(request.user):
+        raise PermissionDenied()
+
+    # Get selected participant IDs
+    participant_ids = request.POST.getlist('participant_ids')
+
+    try:
+        ids = list(set(int(i) for i in participant_ids))
+    except (ValueError, TypeError):
+        ids = []
+
+    if not ids:
+        messages.warning(request, 'Please select at least one participant.')
+        return redirect('events:test_participant', tid)
+
+    # Cancel selected participants belonging to this test
+    updated = TestAttendance.objects.filter(
+        id__in=ids,
+        test_id=tid,
+        is_cancel=False
+    ).update(
+        is_cancel=True,
+        cancelled_by=request.user,
+        cancelled_at=django_timezone.now()
+    )
+    if updated:
+        test.update_test_participant_count()
+
+    messages.success(
+        request,
+        '{} participant(s) cancelled successfully.'.format(updated)
+    )
+
+    return redirect('events:test_participant', tid)
+
 
 @login_required
 def test_participant_csv(request, tid=None):
