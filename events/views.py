@@ -3443,6 +3443,8 @@ def key_verification(serial):
     context = {}
     try:
         certificate = TestAttendance.objects.get(password=serial)
+        if certificate is None:
+            certificate = TestAttendance.objects.get(alt_password=serial)
         if not certificate.student:
             name = certificate.mdluser_firstname+" "+certificate.mdluser_lastname
         else:    
