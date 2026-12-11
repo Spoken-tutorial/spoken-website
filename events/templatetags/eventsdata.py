@@ -57,7 +57,7 @@ def participant_count(objects, category):
         except Exception as e:
             return 0
     elif category == 'Test':
-        count = objects.testattendance_set.filter(is_cancel=False).count()
+        count = objects.testattendance_set.exclude(status__in=[5, 6]).count()
         if  not count:
             if objects.training:
                 return objects.training.participants
@@ -78,6 +78,9 @@ def get_status(key, testcode):
     except:
         return 'error'
 
+    if ta.status in (5, 6):
+        return 'disabled=disabled'
+
     if ta.status == 1:
         return 'checked'
 
@@ -87,12 +90,14 @@ def get_status(key, testcode):
     return ''
 
 def get_participant_status(key, testcode):
-    status_list = ['Waiting for Attendance', 'Ready for test', 'Ongoing Test', 'Test Completed', 'Certificate Issued']
+    status_list = ['Waiting for Attendance', 'Ready for test', 'Ongoing Test', 'Test Completed', 'Certificate Issued', 'Cancellation Pending', 'Cancelled']
     try:
         ta = TestAttendance.objects.get(mdluser_id=key, test_id=testcode)
     except:
         return 'Add'
-    return status_list[ta.status]
+    if ta.status < len(status_list):
+        return status_list[ta.status]
+    return ''
 
 def can_upload_final_training_list(tdate):
     try:
@@ -116,8 +121,8 @@ def can_download_workshop_certificate(key, training):
 def can_enter_test(key, testcode):
     try:
         ta = TestAttendance.objects.get(mdluser_id=key, test_id=testcode)
-        if ta.is_cancel:
-            return -1
+        if ta.status in (5, 6):
+            return ta.status
         mdl = MdlQuizGrades.objects.filter(quiz=ta.mdlquiz_id, userid=key).order_by('-grade').first()
         if mdl and mdl.grade >= 40:
             return 3 # test completed with pass grade of 40 or more for given quiz 
