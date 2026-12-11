@@ -3442,7 +3442,7 @@ def deactivate_academic_org(academic_id):
 def key_verification(serial):
     context = {}
     try:
-        certificate = TestAttendance.objects.get(password=serial)
+        certificate = TestAttendance.objects.filter(password=serial).first()
         if certificate is None:
             certificate = TestAttendance.objects.get(alt_password=serial)
         if not certificate.student:
