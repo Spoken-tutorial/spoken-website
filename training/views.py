@@ -1183,6 +1183,13 @@ def add_Academic_key(ac_pay_status_object, subscription):
 	ac_key.save()
 
 
+def _read_file_bytes(path):
+  # Read a certificate template and close it at once. Keeping the file open per
+  # page leaked one descriptor per certificate and broke batch downloads (EMFILE).
+  with open(path, "rb") as f:
+    return f.read()
+
+
 class FDPTrainingCertificate(object):
   def custom_strftime(self, format, t):
     return t.strftime(format).replace('{S}', str(t.day) + self.suffix(t.day))
@@ -1239,7 +1246,7 @@ class FDPTrainingCertificate(object):
     imgDoc.save()
     # Use PyPDF to merge the image-PDF into the template
     template_path = get_ilw_certificate(event, 'training')
-    page = PdfFileReader(open(template_path,"rb")).getPage(0)
+    page = PdfFileReader(BytesIO(_read_file_bytes(template_path))).getPage(0)
     overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
     page.mergePage(overlay)
 
@@ -1316,7 +1323,7 @@ class BatchTrainingCertificateView(FDPTrainingCertificate, View):
                 pdf_canvas.save()
 
                 template_path = get_ilw_certificate(event, 'training')
-                page = PdfFileReader(open(template_path, "rb")).getPage(0)
+                page = PdfFileReader(BytesIO(_read_file_bytes(template_path))).getPage(0)
                 page.mergePage(PdfFileReader(BytesIO(canvas_buffer.getvalue())).getPage(0))
 
                 output.addPage(page)
@@ -1905,7 +1912,7 @@ class ILWTestCertificate(object):
     imgDoc.save()
     # Use PyPDF to merge the image-PDF into the template
     template_path = get_ilw_certificate(event, 'test')
-    page = PdfFileReader(open(template_path,"rb")).getPage(0)
+    page = PdfFileReader(BytesIO(_read_file_bytes(template_path))).getPage(0)
     overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
     page.mergePage(overlay)
 
@@ -2054,7 +2061,7 @@ class BatchTestCertificateView(ILWTestCertificate, View):
             pdf_canvas.save()
 
             template_path = get_ilw_certificate(event, 'test')
-            page = PdfFileReader(open(template_path, "rb")).getPage(0)
+            page = PdfFileReader(BytesIO(_read_file_bytes(template_path))).getPage(0)
             page.mergePage(PdfFileReader(BytesIO(canvas_buffer.getvalue())).getPage(0))
 
             output.addPage(page)
