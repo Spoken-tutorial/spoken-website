@@ -102,7 +102,9 @@ def index(request):
             past_workshop = None
             past_test = None
             ongoing_test = None
-            tests = TestAttendance.objects.filter(mdluser_id=mdluser.id).values_list('test_id', flat=True)
+            tests = TestAttendance.objects.filter(
+                mdluser_id=mdluser.id
+            ).values_list('test_id', flat=True)
             if category == 3:
                 upcoming_workshop = []
                 upcoming_workshop = Training.objects.filter((Q(status = 10) | Q(status = 11) | Q(status = 12) |Q(status = 3)), academic_id=mdluser.institution, tdate__lte=dt.date.today()).order_by('-tdate')

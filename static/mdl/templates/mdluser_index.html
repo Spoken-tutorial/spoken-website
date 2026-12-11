@@ -170,6 +170,10 @@
                             {% with status=mdluserid|can_enter_test:record.id %}
                                 {% if status == None %}
                                     <!-- <a href="{% url 'events:student_subscribe' 'test' record.id mdluserid %}">Enroll</a> -->
+                                {% elif status == 5 %}
+                                    Cancellation Pending
+                                {% elif status == 6 %}
+                                    Cancelled
                                 {% elif status == 0 %}
                                     Waiting for Attandance
                                 <!-- Todo: Link to go attempt page -->

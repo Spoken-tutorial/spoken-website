@@ -1,0 +1,82 @@
+{% extends 'spoken/templates/base.html' %}
+{% load static %}
+{% load mdldata %}
+{% block title %}Cancelled Assessment Test{% endblock %}
+{% block heading %}
+    <i class="fa fa-list-ul"></i> Cancelled Assessment Test <a href="{% url 'events:events_dashboard' %}" class="pull-right">Dashboard</a>
+{% endblock %}
+{% block content %}
+<div class="row well" style="margin-bottom: 20px;">
+    <form method="get" action="" class="form-inline">
+        <div class="form-group" style="margin-right: 12px;">
+            <label for="id_foss" style="margin-right: 6px;">FOSS</label>
+            <select name="foss" id="id_foss" class="form-control" required>
+                <option value="">---------</option>
+                {% for foss in foss_list %}
+                    <option value="{{ foss.id }}" {% if selected_foss == foss.id %}selected{% endif %}>{{ foss.foss }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group" style="margin-right: 12px;">
+            <label for="id_test_id" style="margin-right: 6px;">Test ID</label>
+            <input type="text" name="test_id" id="id_test_id" class="form-control" value="{{ raw_test_id }}" placeholder="Enter Test ID" required>
+        </div>
+        <button type="submit" class="btn btn-success">Submit</button>
+    </form>
+</div>
+
+{% if searched %}
+    <div class="tab-content">
+        <div class="tab-pane active">
+            {% if collection %}
+            <table class="paleblue table table-striped table-hover table-bordered">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>State</th>
+                        <th>Institution</th>
+                        <th>Organiser</th>
+                        <th>FOSS</th>
+                        <th>Test ID</th>
+                        <th>Student Name</th>
+                        <th>Email Id</th>
+                        <th>Requested At</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in collection %}
+                        {% with mdluser=record.mdluser_id|get_mdluser_details %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ record.test.academic.state }}</td>
+                            <td>{{ record.test.academic }}</td>
+                            <td>{{ record.test.organiser.user.first_name }}</td>
+                            <td>{{ record.test.foss.foss }}</td>
+                            <td>{{ record.test_id }}</td>
+                            <td>
+                                {% if record.mdluser_firstname %}{{ record.mdluser_firstname }}{% else %}{{ mdluser.firstname }}{% endif %}
+                                {% if record.mdluser_lastname %}{{ record.mdluser_lastname }}{% else %}{{ mdluser.lastname }}{% endif %}
+                            </td>
+                            <td>{{ mdluser.email }}</td>
+                            <td>{{ record.cancelled_at.organiser|default:"-" }}</td>
+                            <td>
+                                <form method="post" action="{% url 'events:rp_approve_cancel_request' record.id %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="foss" value="{{ selected_foss }}">
+                                    <input type="hidden" name="test_id" value="{{ raw_test_id }}">
+                                    <button type="submit" class="btn btn-link btn-xs" style="padding:0;" onclick="return confirm('Accept cancellation request for this student?');">Accept</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+                <p class="no-record">No record found!</p>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

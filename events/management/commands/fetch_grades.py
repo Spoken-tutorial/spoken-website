@@ -18,7 +18,7 @@ class Command(BaseCommand):
 		no_count=0
 		_file = open('getstudentgrades.log', 'w')
 
-		t_attendnces = TestAttendance.objects.filter(status__gte=3)
+		t_attendnces = TestAttendance.objects.filter(status__gte=3).exclude(status__in=[5, 6])
 		
 		for tea in t_attendnces:
 			try:

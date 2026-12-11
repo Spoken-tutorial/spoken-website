@@ -24,7 +24,7 @@ from django.db import connection
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group
 from django.contrib import messages
-
+from django.utils import timezone as django_timezone
 from django.shortcuts import render, redirect
 from django.template import RequestContext
 from django.http import HttpResponse, HttpResponseRedirect
@@ -2191,11 +2191,13 @@ def test_approvel(request, role, rid):
         t.workshop_code = "TC-"+str(t.id)
     if status == 4:
         TestAttendance.objects.filter(test_id=t.id, status = 2).update(status = 3)
-        testatten = TestAttendance.objects.filter(test_id=t.id, status__gt=2)
+        testatten = TestAttendance.objects.filter(test_id=t.id, status__gt=2).exclude(status__in=[5, 6])
         if  not testatten:
             messages.error(request, "Students are processing the test. Check the status for each students!")
             return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
-        t.participant_count = TestAttendance.objects.filter(test_id=t.id, status__gte=2).count()
+        t.participant_count = TestAttendance.objects.filter(
+            test_id=t.id, status__gte=2
+        ).exclude(status__in=[5, 6]).count()
 
     t.status = status
     t.save()
@@ -2343,16 +2345,22 @@ def test_attendance(request, tid):
                 print(f"{test.id} - {mdluser.id} already exists")
 
     if ta_status is not None:
-        mdlids = list(TestAttendance.objects.filter(test_id = test.id, status=ta_status).values_list('mdluser_id', flat=True))
+        mdlids = list(TestAttendance.objects.filter(
+            test_id=test.id, status=ta_status
+        ).values_list('mdluser_id', flat=True))
     else:
-        mdlids = list(TestAttendance.objects.filter(test_id = test.id).values_list('mdluser_id', flat=True))
+        mdlids = list(TestAttendance.objects.filter(
+            test_id=test.id
+        ).values_list('mdluser_id', flat=True))
     wp = None
     mdlids.extend(participant_ids)
 
     if mdlids:
         wp = MdlUser.objects.filter(id__in = mdlids)
     #check can close the test
-    testatten = TestAttendance.objects.filter(test_id=test.id, status__gte=2)
+    testatten = TestAttendance.objects.filter(
+        test_id=test.id, status__gte=2
+    ).exclude(status__in=[5, 6])
     enable_close_test = None
     if testatten:
         enable_close_test = True
@@ -2392,7 +2400,11 @@ def test_participant(request, tid=None):
         else:
             test_mdlusers = TestAttendance.objects.filter(test_id=tid)
 
-        context = {'collection' : test_mdlusers, 'test' : t, 'can_download_certificate':can_download_certificate}
+        context = {
+            'collection': test_mdlusers,
+            'test': t,
+            'can_download_certificate': can_download_certificate,
+        }
         # if training has participants and testattendance has no participants, check if it is in queue
         if test_mdlusers.count() == 0 and TrainingAttend.objects.filter(training=t.training).count() != 0:
             if is_worker_queued(t.id):
@@ -2408,6 +2420,203 @@ def test_participant(request, tid=None):
         #    can_download_certificate = 1
         
         return render(request, 'events/templates/test/test_participant.html', context)
+
+
+def _parse_cancel_filter_params(data):
+    # parse foss id and test id from request params
+    raw_foss = (data.get('foss') or '').strip()
+    raw_test_id = (data.get('test_id') or '').strip()
+    foss_id = None
+    test_id = None
+    if raw_foss:
+        try:
+            foss_id = int(raw_foss)
+        except (ValueError, TypeError):
+            foss_id = None
+    if raw_test_id:
+        cleaned = raw_test_id.upper()
+        if cleaned.startswith('TC-'):
+            cleaned = cleaned[3:]
+        try:
+            test_id = int(cleaned)
+        except (ValueError, TypeError):
+            test_id = None
+    return foss_id, test_id, raw_test_id
+
+
+@login_required
+def organiser_cancel_test(request):
+    # allow organiser to submit test attempt cancellation request
+    if not is_organiser(request.user):
+        raise PermissionDenied()
+
+    foss_list = FossCategory.objects.filter(status=1).order_by('foss')
+    params = request.POST if request.method == 'POST' else request.GET
+    foss_id, test_id, raw_test_id = _parse_cancel_filter_params(params)
+
+    test = None
+    participants = None
+
+    if params.get('foss') is not None or params.get('test_id') is not None:
+        if not foss_id or not test_id:
+            messages.error(request, 'Please select a FOSS and enter a valid Test ID.')
+        else:
+            test = Test.objects.filter(
+                id=test_id,
+                foss_id=foss_id,
+                organiser__user=request.user,
+            ).select_related('foss', 'academic', 'academic__state').first()
+
+            if not test:
+                messages.error(request, 'No matching test found for the selected FOSS and Test ID.')
+            elif test.status not in [2, 3, 4]:
+                messages.error(
+                    request,
+                    'Cancellation request can only be sent for Approved, Ongoing, or Completed tests. '
+                    'This test request must be approved first.'
+                )
+                test = None
+            else:
+                if request.method == 'POST':
+                    participant_ids = request.POST.getlist('participant_ids')
+                    try:
+                        ids = list(set(int(i) for i in participant_ids))
+                    except (ValueError, TypeError):
+                        ids = []
+
+                    if not ids:
+                        messages.warning(request, 'Please select at least one student.')
+                    else:
+                        attendances = TestAttendance.objects.filter(
+                            id__in=ids,
+                            test_id=test.id,
+                        ).exclude(status__in=[5, 6])
+                        now_iso = django_timezone.now().isoformat()
+                        updated = 0
+                        for ta in attendances:
+                            ta.status = 5
+                            cancelled_by = ta.cancelled_by if isinstance(ta.cancelled_by, dict) else {}
+                            cancelled_at = ta.cancelled_at if isinstance(ta.cancelled_at, dict) else {}
+                            cancelled_by['organiser'] = request.user.id
+                            cancelled_at['organiser'] = now_iso
+                            ta.cancelled_by = cancelled_by
+                            ta.cancelled_at = cancelled_at
+                            ta.save()
+                            updated += 1
+
+                        if updated:
+                            messages.success(
+                                request,
+                                '{} cancellation request(s) sent to Training Manager for approval.'.format(updated)
+                            )
+                        else:
+                            messages.warning(request, 'No eligible students were selected.')
+
+                    return redirect(
+                        '{}?foss={}&test_id={}'.format(
+                            reverse('events:organiser_cancel_test'),
+                            foss_id,
+                            test_id,
+                        )
+                    )
+
+                participants = TestAttendance.objects.filter(test_id=test.id).order_by('id')
+
+    context = {
+        'foss_list': foss_list,
+        'selected_foss': foss_id,
+        'raw_test_id': raw_test_id,
+        'test': test,
+        'collection': participants,
+    }
+    return render(request, 'events/templates/test/organiser_cancel_test.html', context)
+
+
+@login_required
+def rp_cancel_test_requests(request):
+    # allow a training manager to view pending cancellation requests
+    if not is_resource_person(request.user):
+        raise PermissionDenied()
+
+    foss_list = FossCategory.objects.filter(status=1).order_by('foss')
+    foss_id, test_id, raw_test_id = _parse_cancel_filter_params(request.GET)
+
+    collection = None
+    searched = request.GET.get('foss') is not None or request.GET.get('test_id') is not None
+
+    if searched:
+        if not foss_id or not test_id:
+            messages.error(request, 'Please select a FOSS and enter a valid Test ID.')
+        else:
+            rp_states = State.objects.filter(
+                resourceperson__user_id=request.user,
+                resourceperson__status=1,
+            )
+            collection = TestAttendance.objects.filter(
+                test_id=test_id,
+                test__foss_id=foss_id,
+                test__academic__state__in=rp_states,
+                status=5,
+            ).select_related(
+                'test',
+                'test__academic',
+                'test__academic__state',
+                'test__foss',
+                'test__organiser__user',
+            ).order_by('id')
+
+    context = {
+        'foss_list': foss_list,
+        'selected_foss': foss_id,
+        'raw_test_id': raw_test_id,
+        'collection': collection,
+        'searched': searched,
+    }
+    return render(request, 'events/templates/test/rp_cancel_test.html', context)
+
+
+@login_required
+def rp_approve_cancel_request(request, ta_id):
+    # approve a pending  test cancellation request
+    if not is_resource_person(request.user):
+        raise PermissionDenied()
+
+    if request.method != 'POST':
+        raise PermissionDenied()
+
+    rp_states = State.objects.filter(
+        resourceperson__user_id=request.user,
+        resourceperson__status=1,
+    )
+    ta = get_object_or_404(
+        TestAttendance,
+        id=ta_id,
+        status=5,
+        test__academic__state__in=rp_states,
+    )
+
+    ta.status = 6
+    cancelled_by = ta.cancelled_by if isinstance(ta.cancelled_by, dict) else {}
+    cancelled_at = ta.cancelled_at if isinstance(ta.cancelled_at, dict) else {}
+    cancelled_by['training_manager'] = request.user.id
+    cancelled_at['training_manager'] = django_timezone.now().isoformat()
+    ta.cancelled_by = cancelled_by
+    ta.cancelled_at = cancelled_at
+    ta.save()
+    ta.test.update_test_participant_count()
+
+    messages.success(request, 'Cancellation request approved.')
+
+    foss_id = request.POST.get('foss') or ta.test.foss_id
+    test_id = request.POST.get('test_id') or ta.test_id
+    return redirect(
+        '{}?foss={}&test_id={}'.format(
+            reverse('events:rp_cancel_test_requests'),
+            foss_id,
+            test_id,
+        )
+    )
+
 
 @login_required
 def test_participant_csv(request, tid=None):

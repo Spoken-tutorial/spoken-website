@@ -3,11 +3,55 @@
 {% load static %}
 {% load mdldata %}
 {% block title %}Participants List{% endblock %}
+{% block compressinlinecssblock %}
+<style>
+    .participant-page .test-summary {
+        margin-bottom: 20px;
+        padding: 18px 22px;
+        background: #f7f9fb;
+        border: 1px solid #e3e8ed;
+        border-left: 4px solid #337ab7;
+        border-radius: 3px;
+    }
+    .participant-page .test-summary dl { margin: 0; }
+    .participant-page .test-summary dt,
+    .participant-page .test-summary dd { padding: 4px 0; }
+    .participant-page .participant-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 18px 0 12px;
+        padding: 14px;
+        background: #f7f9fb;
+        border: 1px solid #e3e8ed;
+        border-radius: 3px;
+    }
+    .participant-page .participant-search { width: 280px; max-width: 100%; }
+    .participant-page .participant-select-tools { display: flex; align-items: center; gap: 10px; }
+    .participant-page .participant-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .participant-page .participant-downloads { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .participant-page .participant-table-wrap { overflow-x: auto; }
+    .participant-page #participantTable { margin: 0; }
+    .participant-page #participantTable th { white-space: nowrap; background: #f2f5f7; }
+    .participant-page #participantTable td { vertical-align: middle; }
+    .participant-page .participant-checkbox { width: 16px; height: 16px; margin: 0; vertical-align: middle; }
+    @media (max-width: 767px) {
+        .participant-page .participant-toolbar { align-items: stretch; }
+        .participant-page .participant-select-tools { width: 100%; }
+        .participant-page .participant-search { width: 100%; }
+        .participant-page .participant-actions { width: 100%; }
+        .participant-page .participant-actions .btn { flex: 1 1 auto; }
+    }
+</style>
+{% endblock %}
 {% block heading %}
         <i class="fa fa-list-ul"></i> Participants List <a href="{% url 'events:events_dashboard' %}" class='pull-right'>Dashboard</a>
 {% endblock %}
 {% block content %}
-    <div class="bs-callout bs-callout-info">
+<div class="participant-page">
+    <div class="test-summary">
         <dl class='dl-horizontal'>
             <dt>Institution Name</dt>
             <dd>{{ test.academic }}, {{ test.academic.state }}</dd>
@@ -41,21 +85,40 @@
         <div class="alert alert-warning">{{message}}</div>
     </div>
     {% endif %}
-	<div class="" id="pending">
+	<div id="pending">
 		{% if collection %}
-        <a style="float: right; padding-right: 9%;" href="{% url 'events:test_participant_ceritificate_all' test.id %}">Download all certificates</a>
-        <a style="float: left;" href="{% url 'events:test_participant_csv' test.id %}">Download Participant Data</a>
-		<table class="table table-striped table-hover table-bordered" style="clear: both; margin-top: 10px;">
-			<tr>
+        <div class="participant-downloads">
+            <a href="{% url 'events:test_participant_csv' test.id %}"><i class="fa fa-download"></i> Download participant data</a>
+            <a href="{% url 'events:test_participant_ceritificate_all' test.id %}"><i class="fa fa-download"></i> Download all certificates</a>
+        </div>
+     <div class="participant-toolbar">
+    <div class="participant-select-tools">
+        <div class="participant-search">
+            <input type="text"
+                   id="studentSearch"
+                   class="form-control input-sm"
+                   placeholder="Search participants..."
+                   aria-label="Search participants">
+        </div>
+    </div>
+        </div>
+        <div class="participant-table-wrap">
+        <table id="participantTable" class="table table-striped table-hover table-bordered">
+			    <thead>
+
+            <tr>
                 <th>#</th>
-				<th>First Name</th>
-				<th>Last Name</th>
-				<th>Email Id</th>
-				<th>Score</th>
+                <th>First Name</th>
+                <th>Last Name</th>
+                <th>Email Id</th>
+                <th>Score</th>
 			</tr>
+                </thead>
+<tbody>
 			{% for record in collection %}
 			    {% with mdluser=record.mdluser_id|get_mdluser_details %}
-				    <tr>
+
+                        <tr class="participant-row">
                         <td>{{ forloop.counter }}</td>
 					    <td>
 					        {% if record.mdluser_firstname  %}
@@ -75,7 +138,11 @@
 					      {{ mdluser.email }}
 					    </td>
 					    <td>
-					        {% if record.status > 2 %}
+					        {% if record.status == 6 %}
+					            <span class="text-danger">Cancelled</span>
+					        {% elif record.status == 5 %}
+					            <span class="text-warning">Cancellation Pending</span>
+					        {% elif record.status > 2 %}
 					            {% with grade=test.id|get_participant_mark:record.mdluser_id %}
 					                {% if grade %}
                                         {% if grade >= 40 %}
@@ -95,9 +162,27 @@
 				    </tr>
 				{% endwith %}
 			{% endfor %}
+            </tbody>
 		</table>
+        </div>
 		{% else %}
 			<p class="no-record">No student found!</p>
 		{% endif %}
 	</div>
+    </div>
+
+{% endblock %}
+
+{% block compressinlinejsblock %}
+<script>
+$(document).ready(function () {
+    $('#studentSearch').on('keyup', function () {
+        var value = $(this).val().toLowerCase();
+        $('#participantTable tbody tr').each(function () {
+            var rowText = $(this).text().toLowerCase();
+            $(this).toggle(rowText.indexOf(value) !== -1);
+        });
+    });
+});
+</script>
 {% endblock %}
