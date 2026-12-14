@@ -10,7 +10,6 @@ class Command(BaseCommand):
     code_columns = (
         'CURRENT_VALID_CODE',
         'OLD_CODE (before 30-Oct-2026 reset)',
-        'NEW_CODE (issued after reset)',
     )
 
     def add_arguments(self, parser):
@@ -94,14 +93,13 @@ class Command(BaseCommand):
                     )
                 seen_ids.add(attendance_id)
 
-                parsed_row = {
+                rows.append({
                     'attendance_id': attendance_id,
                     'line_number': line_number,
                     'csv_data': csv_data,
-                }
-                for column in self.code_columns:
-                    parsed_row[column] = (csv_data.get(column) or '').strip()
-                rows.append(parsed_row)
+                    self.code_columns[0]: (csv_data.get(self.code_columns[0]) or '').strip(),
+                    self.code_columns[1]: (csv_data.get(self.code_columns[1]) or '').strip(),
+                })
 
         if not rows:
             raise CommandError('{0} contains no data rows.'.format(csv_path))
