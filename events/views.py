@@ -1,6 +1,8 @@
+import logging
 from django.http import JsonResponse, HttpResponseNotAllowed
 from django.http import HttpResponseForbidden, HttpResponseBadRequest
 from .models import StudentBatch
+test_sync_logger = logging.getLogger('events.viewsv2')
 from django.urls import reverse
 from django import forms
 from redis import Redis
@@ -1960,10 +1962,14 @@ def test_request(request, role, rid = None):
 
             if rid:
                 t = Test.objects.get(pk = rid)
+                old_foss_id = t.foss_id
+                old_training_id = t.training_id
             else:
                 t = Test()
                 t.organiser_id = user.organiser.id
                 t.academic = user.organiser.academic
+                old_foss_id = None
+                old_training_id = None
 
             t.test_category_id = request.POST['test_category']
 
@@ -1988,6 +1994,11 @@ def test_request(request, role, rid = None):
 
             try:
                 t.save()
+                test_sync_logger.info(
+                    "[test_request] saved test_id=%s is_edit=%s foss_id=%s->%s training_id=%s->%s training_fossmdlmap_id=%s",
+                    t.id, bool(rid), old_foss_id, t.foss_id, old_training_id, t.training_id,
+                    t.training.fossmdlmap_id if t.training_id else None
+                )
             except IntegrityError:
                 error = 1
                 messages.error(request, "You have already scheduled <b>"+ t.foss.foss + "</b> Test on <b>"+t.tdate + " "+ t.ttime + "</b>. Please select some other time.")
@@ -2253,6 +2264,14 @@ def test_attendance(request, tid):
                             ta.mdlattempt_id = 0
                             ta.status = 0
                             ta.save()
+                            test_sync_logger.info(
+                                "[test_attendance:create] test_id=%s test_foss_id=%s mdluser_id=%s "
+                                "training_fossmdlmap_id=%s fmc_foss_id=%s mdlcourse_id=%s mdlquiz_id=%s mismatch=%s",
+                                test.id, test.foss_id, ta.mdluser_id,
+                                test.training.fossmdlmap_id if test.training_id else None,
+                                fossmdlcourse.foss_id, ta.mdlcourse_id, ta.mdlquiz_id,
+                                fossmdlcourse.foss_id != test.foss_id
+                            )
                         if ta:
                             #todo: if the status = 2 check in moodle if he completed the test set status = 3 (completed)
                             t = TestAttendance.objects.get(mdluser_id = ta.mdluser_id, test_id = tid)
@@ -2261,10 +2280,20 @@ def test_attendance(request, tid):
                             #     fossmdlcourse = FossMdlCourses.objects.get(foss_id = test.foss_id)
                             # except FossMdlCourses.MultipleObjectsReturned:
                                 # fossmdlcourse = FossMdlCourses.objects.get(id = test.training.fossmdlmap_id)
+                            old_mdlcourse = t.mdlcourse_id
+                            old_mdlquiz = t.mdlquiz_id
                             t.mdlcourse_id = fossmdlcourse.mdlcourse_id
                             t.mdlquiz_id = fossmdlcourse.mdlquiz_id
                             t.status = 1
                             t.save()
+                            test_sync_logger.info(
+                                "[test_attendance:submit] test_id=%s test_foss_id=%s mdluser_id=%s "
+                                "training_fossmdlmap_id=%s fmc_foss_id=%s mdlcourse=%s->%s mdlquiz=%s->%s mismatch=%s",
+                                test.id, test.foss_id, t.mdluser_id,
+                                test.training.fossmdlmap_id if test.training_id else None,
+                                fossmdlcourse.foss_id, old_mdlcourse, t.mdlcourse_id,
+                                old_mdlquiz, t.mdlquiz_id, fossmdlcourse.foss_id != test.foss_id
+                            )
                             #enroll to the course
                             #get the course enrole id
                             #todo: If mark absent delete enrolement
@@ -2339,6 +2368,14 @@ def test_attendance(request, tid):
                 instance.mdlattempt_id = 0
                 instance.status = 0
                 instance.save()
+                test_sync_logger.info(
+                    "[test_attendance:sync_missing] test_id=%s test_foss_id=%s mdluser_id=%s "
+                    "training_fossmdlmap_id=%s fmc_foss_id=%s mdlcourse_id=%s mdlquiz_id=%s mismatch=%s",
+                    test.id, test.foss_id, instance.mdluser_id,
+                    test.training.fossmdlmap_id if test.training_id else None,
+                    f.foss_id, instance.mdlcourse_id, instance.mdlquiz_id,
+                    f.foss_id != test.foss_id
+                )
             except IntegrityError:
                 print(f"{test.id} - {mdluser.id} already exists")
 
@@ -2484,6 +2521,12 @@ def test_participant_ceritificate(request, wid, participant_id):
             mdluser = MdlUser.objects.get(id = participant_id)
             ta = TestAttendance.objects.get(test_id = w.id, mdluser_id = participant_id)
             mdlgrade = MdlQuizGrades.objects.get(quiz = ta.mdlquiz_id, userid = participant_id)
+            test_sync_logger.info(
+                "[test_participant_certificate] test_id=%s test_foss_id=%s mdluser_id=%s "
+                "ta_status=%s ta_mdlcourse=%s ta_mdlquiz=%s grade=%s",
+                w.id, w.foss_id, participant_id, ta.status,
+                ta.mdlcourse_id, ta.mdlquiz_id, mdlgrade.grade
+            )
             print(w.foss.credits,"#########################&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&")
             if ta.status < 1 or round(mdlgrade.grade, 1) < 40 or not w.invigilator:
                 raise PermissionDenied()
