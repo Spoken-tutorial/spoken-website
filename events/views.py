@@ -2444,6 +2444,51 @@ def _parse_cancel_filter_params(data):
     return foss_id, test_id, raw_test_id
 
 
+def _get_cancel_test_options(user, role, foss_id):
+    if not foss_id:
+        return []
+    if role == 'organiser' and is_organiser(user):
+        qs = Test.objects.filter(
+            foss_id=foss_id,
+            organiser__user=user,
+        ).select_related('training__batch').order_by('-id')
+    elif role == 'rp' and is_resource_person(user):
+        rp_states = State.objects.filter(
+            resourceperson__user_id=user,
+            resourceperson__status=1,
+        )
+        qs = Test.objects.filter(
+            foss_id=foss_id,
+            academic__state__in=rp_states,
+            testattendance__status=5,
+        ).select_related('training__batch').distinct().order_by('-id')
+    else:
+        return []
+
+    options = []
+    for t in qs:
+        batch_name = (
+            t.training.batch.batch_name
+            if t.training and t.training.batch and t.training.batch.batch_name
+            else None
+        )
+        label = '{} ({})'.format(t.id, batch_name) if batch_name else str(t.id)
+        options.append({'id': t.id, 'label': label})
+    return options
+
+
+@login_required
+def ajax_cancel_tests(request):
+    role = (request.GET.get('role') or '').strip()
+    foss_id, _, _ = _parse_cancel_filter_params({'foss': request.GET.get('foss')})
+    if role == 'organiser' and not is_organiser(request.user):
+        raise PermissionDenied()
+    if role == 'rp' and not is_resource_person(request.user):
+        raise PermissionDenied()
+    tests = _get_cancel_test_options(request.user, role, foss_id)
+    return HttpResponse(json.dumps({'tests': tests}), content_type='application/json')
+
+
 @login_required
 def organiser_cancel_test(request):
     # allow organiser to submit test attempt cancellation request
@@ -2525,7 +2570,9 @@ def organiser_cancel_test(request):
     context = {
         'foss_list': foss_list,
         'selected_foss': foss_id,
+        'selected_test_id': test_id,
         'raw_test_id': raw_test_id,
+        'test_options': _get_cancel_test_options(request.user, 'organiser', foss_id),
         'test': test,
         'collection': participants,
     }
@@ -2568,7 +2615,9 @@ def rp_cancel_test_requests(request):
     context = {
         'foss_list': foss_list,
         'selected_foss': foss_id,
+        'selected_test_id': test_id,
         'raw_test_id': raw_test_id,
+        'test_options': _get_cancel_test_options(request.user, 'rp', foss_id),
         'collection': collection,
         'searched': searched,
     }

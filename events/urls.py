@@ -86,6 +86,7 @@ urlpatterns = [
     url(r'^test/organiser/cancel/$', organiser_cancel_test, name='organiser_cancel_test'),
     url(r'^test/rp/cancel/$', rp_cancel_test_requests, name='rp_cancel_test_requests'),
     url(r'^test/rp/cancel/(?P<ta_id>\d+)/approve/$', rp_approve_cancel_request, name='rp_approve_cancel_request'),
+    url(r'^test/ajax-cancel-tests/$', ajax_cancel_tests, name='ajax_cancel_tests'),
     url(r'^test/(?P<role>\w+)/request/$',  test_request, name='test_request'),
     url(r'^test/(?P<role>\w+)/(?P<rid>\d+)/approvel/$',  test_approvel, name='test_approvel'),
     url(r'^test/(?P<role>\w+)/(?P<status>\w+)/$',  test_list, name='test_list'),
