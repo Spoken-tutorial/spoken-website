@@ -45,6 +45,7 @@
                                 <li><a href="/software-training/test/rp/pending/">Approval Pending</a></li>
                                 <li><a href="/software-training/test/rp/approved/">Approved Assessment Test</a></li>
                                 <li><a href="/software-training/test/rp/completed/">Completed Assessment Test</a></li>
+                                <li><a href="{% url 'events:rp_cancel_test_requests' %}">Cancelled Assessment Test</a></li>
                             </ul>
 
                             <h5>Paid Workshops/Events</h5>
@@ -176,6 +177,7 @@
                                 <li><a href="/software-training/test/organiser/request/">New Test Request</a></li>
                                 <li><a href="/software-training/test/organiser/approved/">Approved Assessment Test</a></li>
                                 <li><a href="/software-training/test/organiser/completed/">Completed Assessment Test</a></li>
+                                <li><a href="{% url 'events:organiser_cancel_test' %}">Cancel Test</a></li>
                             </ul>
                             <h5>ILW Events</h5>
                             <ul>
