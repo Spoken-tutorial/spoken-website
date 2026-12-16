@@ -314,10 +314,7 @@ class TestForm(forms.ModelForm):
         if 'user' in kwargs:
             user = kwargs["user"]
             del kwargs["user"]
-        instance = ''
-        if 'instance' in kwargs:
-            instance = kwargs["instance"]
-            del kwargs["instance"]
+        instance = kwargs.get('instance')
         super(TestForm, self).__init__(*args, **kwargs)
         
         def get_trainings_for_organiser(user) :
@@ -339,6 +336,8 @@ class TestForm(forms.ModelForm):
             self.fields['invigilator'].initial = instance.invigilator
             self.fields['test_category'].initial = instance.test_category
             self.fields['tdate'].initial = str(instance.tdate) + " " + str(instance.ttime)[0:5]
+            self.fields['test_category'].disabled = True
+            self.fields['training'].disabled = True
             if instance.test_category.id == 2:
                 self.fields['training'].initial = instance.training_id
 

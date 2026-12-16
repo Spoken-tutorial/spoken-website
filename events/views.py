@@ -1952,7 +1952,7 @@ def test_request(request, role, rid = None):
         context['instance'] = t
 
     if request.method == 'POST':
-        form = TestForm(request.POST, user = user)
+        form = TestForm(request.POST,user=user,instance=t if rid else None)
 
         if form.is_valid():
             dateTime = request.POST['tdate'].split(' ')
@@ -1965,12 +1965,13 @@ def test_request(request, role, rid = None):
                 t.organiser_id = user.organiser.id
                 t.academic = user.organiser.academic
 
-            t.test_category_id = request.POST['test_category']
+            if not rid:
+                t.test_category_id = request.POST['test_category']
 
-            if int(request.POST['test_category']) == 2:
-                t.training_id = request.POST['training']
-            else:
-                t.training_id = None
+                if int(request.POST['test_category']) == 2:
+                    t.training_id = request.POST['training']
+                else:
+                    t.training_id = None
 
             test_training_dept = None
             if t.training_id:
