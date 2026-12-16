@@ -11,8 +11,10 @@ from django.core.exceptions import ObjectDoesNotExist
 from dateutil.relativedelta import relativedelta
 import os
 import os.path
+import logging
 from mdldjango.models import MdlUser
 register = template.Library()
+test_sync_logger = logging.getLogger('events.viewsv2')
 
 
 def participant_picture(user_id):
