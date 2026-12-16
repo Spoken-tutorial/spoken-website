@@ -168,6 +168,24 @@ def get_training_cert_text(ta):
    return text
 
 
+def is_second_attempt(test, mdluser):
+   if not test.training_id:
+      return False
+   from events.models import TestAttendance
+   attempt_ids = list(
+      TestAttendance.objects.filter(
+         test__training_id=test.training_id,
+         mdluser_id=mdluser.id,
+         status__gte=3,
+      )
+      .exclude(mdlattempt_id=0)
+      .exclude(mdlattempt_id__isnull=True)
+      .order_by('created', 'id')
+      .values_list('test_id', flat=True)[:2]
+   )
+   return len(attempt_ids) > 1 and attempt_ids[1] == test.id
+
+
 def get_test_cert_text(test, mdluser, credits=''):
    """
       mdluser : MdlUser obj
@@ -208,7 +226,7 @@ def get_test_cert_text(test, mdluser, credits=''):
    elif test.academic.institution_type_id == CSC: # CHECK #TODO
       text = f"This is to certify that <b>{name}</b> has successfully completed <b>{foss}</b> test organized at {institution} by <u>{organizer}</u> with course material provided by {organization}. Passing an online exam, conducted remotely from IIT Bombay, is a pre-requisite for completing this training. <u>{invigilator}</u> at {institution} invigilated this examination.<br/>This training is offered by the Spoken Tutorial Project, IIT Bombay, funded by National Mission on Education through ICT, Ministry of Education, Govt., of India."
    else:
-      text = f"This is to certify that <b>{name}</b> has successfully completed <b>{foss}</b> test organized at <b>{institution}</b> by <b>{organizer}</b>  with course material provided by {organization}. Passing an online exam, conducted remotely from IIT Bombay, is a pre-requisite for completing this training. <br /><p><b>{invigilator}</b> from <b>{institution}</b> invigilated this examination.</p><br /><br />{credits}"
+      text = f"This is to certify that <b>{name}</b> has successfully completed <b>{foss}</b> test organized at <b>{institution}</b> by <b>{organizer}</b> with course material provided by {organization}. Passing an online exam, conducted remotely, is a pre-requisite for completing this training. <br /><p><b>{invigilator}</b> from <b>{institution}</b> invigilated this examination. This training is offered by {organization}.</p><br /><br />{credits}"
    return text
 
 
