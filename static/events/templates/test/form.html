@@ -67,7 +67,11 @@
                     <div class="form-group">
                         <label class="col-sm-3 control-label" for= "id_test_category">Test Category</label>
                         <div class="col-sm-9">
-                            {% render_field form.test_category class+="form-control test_category" tabindex="1" data-placeholder="Enter Test Category" %}
+                           {% if instance %}
+    {% render_field form.test_category class+="form-control test_category" disabled="disabled" %}
+{% else %}
+    {% render_field form.test_category class+="form-control test_category" tabindex="1" data-placeholder="Enter Test Category" %}
+{% endif %}
                             {{ form.test_category.errors }}
                             <small>Please select a Test category.</small>
                         </div>
@@ -82,7 +86,11 @@
                     <div class="form-group training_category_group">
                         <label class="col-sm-3 control-label" for= "id_training">Batch Code</label>
                         <div class="col-sm-9">
-                            {% render_field form.training class+="form-control training" tabindex="1" data-placeholder="Enter batch code" %}
+                          {% if instance %}
+    {% render_field form.training class+="form-control training" disabled="disabled" %}
+{% else %}
+    {% render_field form.training class+="form-control training" tabindex="1" data-placeholder="Enter batch code" %}
+{% endif %}
                             {{ form.training.errors }}
                             <small>Please select the participants Batch for training.</small>
                         </div>
@@ -179,7 +187,11 @@
             $('.workshop_group').css({'display':'none'});
             $('.workshop_group .workshop').attr('disabled', 'disabled');
             $('.training_category_group').css({'display':'black'});
-            $('.training_category_group .training').removeAttr('disabled');
+            {% if not instance %}
+                $('.training_category_group .training').removeAttr('disabled');
+            {% else %}
+                $('.training_category_group .training').attr('disabled', 'disabled');
+            {% endif %}
             $('#batch_foss').hide();
         }else {
             //ajaxFossDeptFillDatas('foss', 'dept', 2);
