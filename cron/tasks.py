@@ -3,6 +3,7 @@ import csv
 from builtins import str
 import time
 import os, sys
+import logging
 # setting django environment
 from django.core.wsgi import get_wsgi_application
 from config import *
@@ -235,6 +236,16 @@ def process_test_attendance(test_id, user_id, message, academic_id):
         test.foss_id,
         fossmdlmap_id=test.training.fossmdlmap_id
     )
+    test_sync_logger = logging.getLogger('events.viewsv2')
+    test_sync_logger.info(
+        "[process_test_attendance] test_id=%s test_foss_id=%s training_id=%s "
+        "training_fossmdlmap_id=%s resolved_fmc_id=%s resolved_fmc_foss_id=%s "
+        "mdlcourse_id=%s mdlquiz_id=%s mismatch=%s",
+        test.id, test.foss_id, test.training_id,
+        test.training.fossmdlmap_id, fossmdlcourse.id, fossmdlcourse.foss_id,
+        fossmdlcourse.mdlcourse_id, fossmdlcourse.mdlquiz_id,
+        fossmdlcourse.foss_id != test.foss_id
+    )
 
     # total count for progress (1 extra query; useful for dashboard)
     total = tras.count()
@@ -334,6 +345,10 @@ def process_test_attendance(test_id, user_id, message, academic_id):
         close_old_connections()
         with transaction.atomic():
             TestAttendance.objects.bulk_create(new_rows)
+    test_sync_logger.info(
+        "[process_test_attendance] done test_id=%s created=%s skipped_existing=%s missing_moodle=%s",
+        test.id, len(new_rows), skipped_existing, missing_moodle
+    )
 
     update_events_log(user_id=user_id, role=0, category=1, category_id=test_id, academic=academic_id,status=0)
 

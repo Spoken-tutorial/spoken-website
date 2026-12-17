@@ -1,6 +1,8 @@
+import logging
 from django.http import JsonResponse, HttpResponseNotAllowed
 from django.http import HttpResponseForbidden, HttpResponseBadRequest
 from .models import StudentBatch
+test_sync_logger = logging.getLogger('events.viewsv2')
 from django.urls import reverse
 from django import forms
 from redis import Redis
@@ -24,7 +26,7 @@ from django.db import connection
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group
 from django.contrib import messages
-
+from django.utils import timezone as django_timezone
 from django.shortcuts import render, redirect
 from django.template import RequestContext
 from django.http import HttpResponse, HttpResponseRedirect
@@ -1960,10 +1962,14 @@ def test_request(request, role, rid = None):
 
             if rid:
                 t = Test.objects.get(pk = rid)
+                old_foss_id = t.foss_id
+                old_training_id = t.training_id
             else:
                 t = Test()
                 t.organiser_id = user.organiser.id
                 t.academic = user.organiser.academic
+                old_foss_id = None
+                old_training_id = None
 
             if not rid:
                 t.test_category_id = request.POST['test_category']
@@ -1989,6 +1995,11 @@ def test_request(request, role, rid = None):
 
             try:
                 t.save()
+                test_sync_logger.info(
+                    "[test_request] saved test_id=%s is_edit=%s foss_id=%s->%s training_id=%s->%s training_fossmdlmap_id=%s",
+                    t.id, bool(rid), old_foss_id, t.foss_id, old_training_id, t.training_id,
+                    t.training.fossmdlmap_id if t.training_id else None
+                )
             except IntegrityError:
                 error = 1
                 messages.error(request, "You have already scheduled <b>"+ t.foss.foss + "</b> Test on <b>"+t.tdate + " "+ t.ttime + "</b>. Please select some other time.")
@@ -2192,11 +2203,13 @@ def test_approvel(request, role, rid):
         t.workshop_code = "TC-"+str(t.id)
     if status == 4:
         TestAttendance.objects.filter(test_id=t.id, status = 2).update(status = 3)
-        testatten = TestAttendance.objects.filter(test_id=t.id, status__gt=2)
+        testatten = TestAttendance.objects.filter(test_id=t.id, status__gt=2).exclude(status__in=[5, 6])
         if  not testatten:
             messages.error(request, "Students are processing the test. Check the status for each students!")
             return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
-        t.participant_count = TestAttendance.objects.filter(test_id=t.id, status__gte=2).count()
+        t.participant_count = TestAttendance.objects.filter(
+            test_id=t.id, status__gte=2
+        ).exclude(status__in=[5, 6]).count()
 
     t.status = status
     t.save()
@@ -2254,6 +2267,14 @@ def test_attendance(request, tid):
                             ta.mdlattempt_id = 0
                             ta.status = 0
                             ta.save()
+                            test_sync_logger.info(
+                                "[test_attendance:create] test_id=%s test_foss_id=%s mdluser_id=%s "
+                                "training_fossmdlmap_id=%s fmc_foss_id=%s mdlcourse_id=%s mdlquiz_id=%s mismatch=%s",
+                                test.id, test.foss_id, ta.mdluser_id,
+                                test.training.fossmdlmap_id if test.training_id else None,
+                                fossmdlcourse.foss_id, ta.mdlcourse_id, ta.mdlquiz_id,
+                                fossmdlcourse.foss_id != test.foss_id
+                            )
                         if ta:
                             #todo: if the status = 2 check in moodle if he completed the test set status = 3 (completed)
                             t = TestAttendance.objects.get(mdluser_id = ta.mdluser_id, test_id = tid)
@@ -2262,10 +2283,20 @@ def test_attendance(request, tid):
                             #     fossmdlcourse = FossMdlCourses.objects.get(foss_id = test.foss_id)
                             # except FossMdlCourses.MultipleObjectsReturned:
                                 # fossmdlcourse = FossMdlCourses.objects.get(id = test.training.fossmdlmap_id)
+                            old_mdlcourse = t.mdlcourse_id
+                            old_mdlquiz = t.mdlquiz_id
                             t.mdlcourse_id = fossmdlcourse.mdlcourse_id
                             t.mdlquiz_id = fossmdlcourse.mdlquiz_id
                             t.status = 1
                             t.save()
+                            test_sync_logger.info(
+                                "[test_attendance:submit] test_id=%s test_foss_id=%s mdluser_id=%s "
+                                "training_fossmdlmap_id=%s fmc_foss_id=%s mdlcourse=%s->%s mdlquiz=%s->%s mismatch=%s",
+                                test.id, test.foss_id, t.mdluser_id,
+                                test.training.fossmdlmap_id if test.training_id else None,
+                                fossmdlcourse.foss_id, old_mdlcourse, t.mdlcourse_id,
+                                old_mdlquiz, t.mdlquiz_id, fossmdlcourse.foss_id != test.foss_id
+                            )
                             #enroll to the course
                             #get the course enrole id
                             #todo: If mark absent delete enrolement
@@ -2340,20 +2371,34 @@ def test_attendance(request, tid):
                 instance.mdlattempt_id = 0
                 instance.status = 0
                 instance.save()
+                test_sync_logger.info(
+                    "[test_attendance:sync_missing] test_id=%s test_foss_id=%s mdluser_id=%s "
+                    "training_fossmdlmap_id=%s fmc_foss_id=%s mdlcourse_id=%s mdlquiz_id=%s mismatch=%s",
+                    test.id, test.foss_id, instance.mdluser_id,
+                    test.training.fossmdlmap_id if test.training_id else None,
+                    f.foss_id, instance.mdlcourse_id, instance.mdlquiz_id,
+                    f.foss_id != test.foss_id
+                )
             except IntegrityError:
                 print(f"{test.id} - {mdluser.id} already exists")
 
     if ta_status is not None:
-        mdlids = list(TestAttendance.objects.filter(test_id = test.id, status=ta_status).values_list('mdluser_id', flat=True))
+        mdlids = list(TestAttendance.objects.filter(
+            test_id=test.id, status=ta_status
+        ).values_list('mdluser_id', flat=True))
     else:
-        mdlids = list(TestAttendance.objects.filter(test_id = test.id).values_list('mdluser_id', flat=True))
+        mdlids = list(TestAttendance.objects.filter(
+            test_id=test.id
+        ).values_list('mdluser_id', flat=True))
     wp = None
     mdlids.extend(participant_ids)
 
     if mdlids:
         wp = MdlUser.objects.filter(id__in = mdlids)
     #check can close the test
-    testatten = TestAttendance.objects.filter(test_id=test.id, status__gte=2)
+    testatten = TestAttendance.objects.filter(
+        test_id=test.id, status__gte=2
+    ).exclude(status__in=[5, 6])
     enable_close_test = None
     if testatten:
         enable_close_test = True
@@ -2393,7 +2438,11 @@ def test_participant(request, tid=None):
         else:
             test_mdlusers = TestAttendance.objects.filter(test_id=tid)
 
-        context = {'collection' : test_mdlusers, 'test' : t, 'can_download_certificate':can_download_certificate}
+        context = {
+            'collection': test_mdlusers,
+            'test': t,
+            'can_download_certificate': can_download_certificate,
+        }
         # if training has participants and testattendance has no participants, check if it is in queue
         if test_mdlusers.count() == 0 and TrainingAttend.objects.filter(training=t.training).count() != 0:
             if is_worker_queued(t.id):
@@ -2409,6 +2458,252 @@ def test_participant(request, tid=None):
         #    can_download_certificate = 1
         
         return render(request, 'events/templates/test/test_participant.html', context)
+
+
+def _parse_cancel_filter_params(data):
+    # parse foss id and test id from request params
+    raw_foss = (data.get('foss') or '').strip()
+    raw_test_id = (data.get('test_id') or '').strip()
+    foss_id = None
+    test_id = None
+    if raw_foss:
+        try:
+            foss_id = int(raw_foss)
+        except (ValueError, TypeError):
+            foss_id = None
+    if raw_test_id:
+        cleaned = raw_test_id.upper()
+        if cleaned.startswith('TC-'):
+            cleaned = cleaned[3:]
+        try:
+            test_id = int(cleaned)
+        except (ValueError, TypeError):
+            test_id = None
+    return foss_id, test_id, raw_test_id
+
+
+def _get_cancel_test_options(user, role, foss_id):
+    if not foss_id:
+        return []
+    if role == 'organiser' and is_organiser(user):
+        qs = Test.objects.filter(
+            foss_id=foss_id,
+            organiser__user=user,
+        ).select_related('training__batch').order_by('-id')
+    elif role == 'rp' and is_resource_person(user):
+        rp_states = State.objects.filter(
+            resourceperson__user_id=user,
+            resourceperson__status=1,
+        )
+        qs = Test.objects.filter(
+            foss_id=foss_id,
+            academic__state__in=rp_states,
+            testattendance__status=5,
+        ).select_related('training__batch').distinct().order_by('-id')
+    else:
+        return []
+
+    options = []
+    for t in qs:
+        batch_name = (
+            t.training.batch.batch_name
+            if t.training and t.training.batch and t.training.batch.batch_name
+            else None
+        )
+        label = '{} ({})'.format(t.id, batch_name) if batch_name else str(t.id)
+        options.append({'id': t.id, 'label': label})
+    return options
+
+
+@login_required
+def ajax_cancel_tests(request):
+    role = (request.GET.get('role') or '').strip()
+    foss_id, _, _ = _parse_cancel_filter_params({'foss': request.GET.get('foss')})
+    if role == 'organiser' and not is_organiser(request.user):
+        raise PermissionDenied()
+    if role == 'rp' and not is_resource_person(request.user):
+        raise PermissionDenied()
+    tests = _get_cancel_test_options(request.user, role, foss_id)
+    return HttpResponse(json.dumps({'tests': tests}), content_type='application/json')
+
+
+@login_required
+def organiser_cancel_test(request):
+    # allow organiser to submit test attempt cancellation request
+    if not is_organiser(request.user):
+        raise PermissionDenied()
+
+    foss_list = FossCategory.objects.filter(status=1).order_by('foss')
+    params = request.POST if request.method == 'POST' else request.GET
+    foss_id, test_id, raw_test_id = _parse_cancel_filter_params(params)
+
+    test = None
+    participants = None
+
+    if params.get('foss') is not None or params.get('test_id') is not None:
+        if not foss_id or not test_id:
+            messages.error(request, 'Please select a FOSS and enter a valid Test ID.')
+        else:
+            test = Test.objects.filter(
+                id=test_id,
+                foss_id=foss_id,
+                organiser__user=request.user,
+            ).select_related('foss', 'academic', 'academic__state').first()
+
+            if not test:
+                messages.error(request, 'No matching test found for the selected FOSS and Test ID.')
+            elif test.status not in [2, 3, 4]:
+                messages.error(
+                    request,
+                    'Cancellation request can only be sent for Approved, Ongoing, or Completed tests. '
+                    'This test request must be approved first.'
+                )
+                test = None
+            else:
+                if request.method == 'POST':
+                    participant_ids = request.POST.getlist('participant_ids')
+                    try:
+                        ids = list(set(int(i) for i in participant_ids))
+                    except (ValueError, TypeError):
+                        ids = []
+
+                    if not ids:
+                        messages.warning(request, 'Please select at least one student.')
+                    else:
+                        attendances = TestAttendance.objects.filter(
+                            id__in=ids,
+                            test_id=test.id,
+                        ).exclude(status__in=[5, 6])
+                        now_iso = django_timezone.now().isoformat()
+                        updated = 0
+                        for ta in attendances:
+                            ta.status = 5
+                            cancelled_by = ta.cancelled_by if isinstance(ta.cancelled_by, dict) else {}
+                            cancelled_at = ta.cancelled_at if isinstance(ta.cancelled_at, dict) else {}
+                            cancelled_by['organiser'] = request.user.id
+                            cancelled_at['organiser'] = now_iso
+                            ta.cancelled_by = cancelled_by
+                            ta.cancelled_at = cancelled_at
+                            ta.save()
+                            updated += 1
+
+                        if updated:
+                            messages.success(
+                                request,
+                                '{} cancellation request(s) sent to Training Manager for approval.'.format(updated)
+                            )
+                        else:
+                            messages.warning(request, 'No eligible students were selected.')
+
+                    return redirect(
+                        '{}?foss={}&test_id={}'.format(
+                            reverse('events:organiser_cancel_test'),
+                            foss_id,
+                            test_id,
+                        )
+                    )
+
+                participants = TestAttendance.objects.filter(test_id=test.id).order_by('id')
+
+    context = {
+        'foss_list': foss_list,
+        'selected_foss': foss_id,
+        'selected_test_id': test_id,
+        'raw_test_id': raw_test_id,
+        'test_options': _get_cancel_test_options(request.user, 'organiser', foss_id),
+        'test': test,
+        'collection': participants,
+    }
+    return render(request, 'events/templates/test/organiser_cancel_test.html', context)
+
+
+@login_required
+def rp_cancel_test_requests(request):
+    # allow a training manager to view pending cancellation requests
+    if not is_resource_person(request.user):
+        raise PermissionDenied()
+
+    foss_list = FossCategory.objects.filter(status=1).order_by('foss')
+    foss_id, test_id, raw_test_id = _parse_cancel_filter_params(request.GET)
+
+    collection = None
+    searched = request.GET.get('foss') is not None or request.GET.get('test_id') is not None
+
+    if searched:
+        if not foss_id or not test_id:
+            messages.error(request, 'Please select a FOSS and enter a valid Test ID.')
+        else:
+            rp_states = State.objects.filter(
+                resourceperson__user_id=request.user,
+                resourceperson__status=1,
+            )
+            collection = TestAttendance.objects.filter(
+                test_id=test_id,
+                test__foss_id=foss_id,
+                test__academic__state__in=rp_states,
+                status=5,
+            ).select_related(
+                'test',
+                'test__academic',
+                'test__academic__state',
+                'test__foss',
+                'test__organiser__user',
+            ).order_by('id')
+
+    context = {
+        'foss_list': foss_list,
+        'selected_foss': foss_id,
+        'selected_test_id': test_id,
+        'raw_test_id': raw_test_id,
+        'test_options': _get_cancel_test_options(request.user, 'rp', foss_id),
+        'collection': collection,
+        'searched': searched,
+    }
+    return render(request, 'events/templates/test/rp_cancel_test.html', context)
+
+
+@login_required
+def rp_approve_cancel_request(request, ta_id):
+    # approve a pending  test cancellation request
+    if not is_resource_person(request.user):
+        raise PermissionDenied()
+
+    if request.method != 'POST':
+        raise PermissionDenied()
+
+    rp_states = State.objects.filter(
+        resourceperson__user_id=request.user,
+        resourceperson__status=1,
+    )
+    ta = get_object_or_404(
+        TestAttendance,
+        id=ta_id,
+        status=5,
+        test__academic__state__in=rp_states,
+    )
+
+    ta.status = 6
+    cancelled_by = ta.cancelled_by if isinstance(ta.cancelled_by, dict) else {}
+    cancelled_at = ta.cancelled_at if isinstance(ta.cancelled_at, dict) else {}
+    cancelled_by['training_manager'] = request.user.id
+    cancelled_at['training_manager'] = django_timezone.now().isoformat()
+    ta.cancelled_by = cancelled_by
+    ta.cancelled_at = cancelled_at
+    ta.save()
+    ta.test.update_test_participant_count()
+
+    messages.success(request, 'Cancellation request approved.')
+
+    foss_id = request.POST.get('foss') or ta.test.foss_id
+    test_id = request.POST.get('test_id') or ta.test_id
+    return redirect(
+        '{}?foss={}&test_id={}'.format(
+            reverse('events:rp_cancel_test_requests'),
+            foss_id,
+            test_id,
+        )
+    )
+
 
 @login_required
 def test_participant_csv(request, tid=None):
@@ -2484,9 +2779,18 @@ def test_participant_ceritificate(request, wid, participant_id):
             w = Test.objects.get(id = wid)
             mdluser = MdlUser.objects.get(id = participant_id)
             ta = TestAttendance.objects.get(test_id = w.id, mdluser_id = participant_id)
-            mdlgrade = MdlQuizGrades.objects.get(quiz = ta.mdlquiz_id, userid = participant_id)
+            from mdldjango.templatetags.mdldata import get_test_attempt_score
+            attempt_score = get_test_attempt_score(w.id, participant_id)
+            mdlgrade = MdlQuizGrades.objects.filter(quiz = ta.mdlquiz_id, userid = participant_id).first()
+            cert_score = attempt_score if attempt_score is not None else (mdlgrade.grade if mdlgrade else None)
+            test_sync_logger.info(
+                "[test_participant_certificate] test_id=%s test_foss_id=%s mdluser_id=%s "
+                "ta_status=%s ta_mdlcourse=%s ta_mdlquiz=%s grade=%s",
+                w.id, w.foss_id, participant_id, ta.status,
+                ta.mdlcourse_id, ta.mdlquiz_id, cert_score
+            )
             print(w.foss.credits,"#########################&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&")
-            if ta.status < 1 or round(mdlgrade.grade, 1) < 40 or not w.invigilator:
+            if ta.status < 1 or ta.status in (5, 6) or cert_score is None or not w.invigilator:
                 raise PermissionDenied()
 
             if ta.password:
@@ -2547,7 +2851,9 @@ def test_participant_ceritificate(request, wid, participant_id):
     # height = get_aspect_height(imgPath, 160)
     # imgDoc.drawImage(imgPath, 600, 95, 160, height)    ## at (399,760) with size 160x160
 
-    credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp<b>Score:</b> "+str('{:.2f}'.format(mdlgrade.grade))+"%</p>"
+    second_attempt = is_second_attempt(ta.test, mdluser)
+    score_label = "<b>*Score:</b> " if second_attempt else "<b>Score:</b> "
+    credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp"+score_label+str('{:.2f}'.format(cert_score))+"%</p>"
 
     #paragraphe
     text = get_test_cert_text(ta.test, mdluser, credits=credits)
@@ -2583,6 +2889,17 @@ def test_participant_ceritificate(request, wid, participant_id):
 
     content_y = get_adjusted_content_y(name, foss, 6.5 * cm)
     p.drawOn(imgDoc, x_start, content_y)
+
+    if second_attempt:
+        attempt_style = ParagraphStyle(
+            name='second_attempt_note',
+            fontSize=11,
+            leading=14,
+            alignment=1,
+        )
+        attempt_p = Paragraph("<b>*Scored during the 2nd attempt.</b>", attempt_style)
+        attempt_p.wrap(842, 50)
+        attempt_p.drawOn(imgDoc, 0, 90)
 
 
 #     paragraph_top = title_y - 40
@@ -2648,13 +2965,16 @@ def test_participant_ceritificate_all(request, testid):
 
     output = PdfFileWriter()
 
+    from mdldjango.templatetags.mdldata import get_test_attempt_score
     for ta in testattendances: 
         try:
-            mdlgrade = MdlQuizGrades.objects.get(quiz = ta.mdlquiz_id, userid = ta.mdluser_id)
+            attempt_score = get_test_attempt_score(w.id, ta.mdluser_id)
+            mdlgrade = MdlQuizGrades.objects.filter(quiz = ta.mdlquiz_id, userid = ta.mdluser_id).first()
+            cert_score = attempt_score if attempt_score is not None else (mdlgrade.grade if mdlgrade else None)
             mdluser = MdlUser.objects.get(id=ta.mdluser_id)
         except:
             continue
-        if ta.status < 1 or round(mdlgrade.grade, 1) < 40:
+        if ta.status < 1 or cert_score is None or round(cert_score, 1) < 40:
             continue
 
         if ta.password:
@@ -2693,7 +3013,9 @@ def test_participant_ceritificate_all(request, testid):
 
         imgDoc.drawImage(imgPath,signature_x,signature_y,signature_width,signature_height,mask='auto')
 
-        credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp<b>Score:</b> "+str('{:.2f}'.format(mdlgrade.grade))+"%</p>"
+        second_attempt = is_second_attempt(ta.test, mdluser)
+        score_label = "<b>*Score:</b> " if second_attempt else "<b>Score:</b> "
+        credits = "<p><b>Credits:</b> "+str(w.foss.credits)+"&nbsp&nbsp&nbsp"+score_label+str('{:.2f}'.format(cert_score))+"%</p>"
 
         #paragraphe
         text = get_test_cert_text(ta.test, mdluser, credits=credits)
@@ -2714,6 +3036,17 @@ def test_participant_ceritificate_all(request, testid):
 
         content_y = get_adjusted_content_y(name,foss,6.5 * cm)
         p.drawOn(imgDoc,x_start,content_y)
+
+        if second_attempt:
+            attempt_style = ParagraphStyle(
+                name='second_attempt_note',
+                fontSize=11,
+                leading=14,
+                alignment=1,
+            )
+            attempt_p = Paragraph("<b>*Scored during the 2nd attempt.</b>", attempt_style)
+            attempt_p.wrap(842, 50)
+            attempt_p.drawOn(imgDoc, 0, 90)
 
         academic_code = w.academic.academic_code
 
