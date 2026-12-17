@@ -178,6 +178,7 @@ def is_second_attempt(test, mdluser):
          mdluser_id=mdluser.id,
          status__gte=3,
       )
+      .exclude(status__in=[5, 6])
       .exclude(mdlattempt_id=0)
       .exclude(mdlattempt_id__isnull=True)
       .order_by('created', 'id')

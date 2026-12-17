@@ -2789,7 +2789,7 @@ def test_participant_ceritificate(request, wid, participant_id):
                 ta.mdlcourse_id, ta.mdlquiz_id, cert_score
             )
             print(w.foss.credits,"#########################&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&")
-            if ta.status < 1 or cert_score is None or not w.invigilator:
+            if ta.status < 1 or ta.status in (5, 6) or cert_score is None or not w.invigilator:
                 raise PermissionDenied()
 
             if ta.password:
