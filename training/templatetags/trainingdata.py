@@ -130,7 +130,7 @@ def registartion_successful(user, event):
     return True
   if participant.filter(payment_status__transaction__order_status="CHARGED").exists():
     return True
-  if participant.filter(registartion_type__in=(1,3)).exists():
+  if not event.payment_required and participant.filter(registartion_type__in=(1,3)).exists():
     return True
   return False 
 
