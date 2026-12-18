@@ -461,8 +461,8 @@ class TestAttendance(models.Model):
   # {0:'Waiting for Attendance', 1:'Ready for test', 2:'Ongoing Test',
   #  3:'Test Completed', 4:'Certificate Issued', 5:'Cancellation Pending', 6:'Cancelled'}
   mdlgrade = models.DecimalField(max_digits=12, decimal_places=5, default=0.00)
-  cancelled_by = JSONField(default=dict, null=True, blank=True)
-  cancelled_at = JSONField(default=dict, null=True, blank=True)
+  cancelled_by = JSONField(default=None, null=True, blank=True)
+  cancelled_at = JSONField(default=None, null=True, blank=True)
   created = models.DateTimeField(auto_now_add = True)
   updated = models.DateTimeField(auto_now = True)
   class Meta(object):

@@ -7,6 +7,7 @@ from django.db.models import Q
 from builtins import str
 from django.contrib.auth.models import User
 from mdldjango.models import MdlUser, MdlQuizGrades
+from mdldjango.templatetags.mdldata import get_test_attempt_score
 from events.models import *
 
 class Command(BaseCommand):
@@ -22,16 +23,22 @@ class Command(BaseCommand):
 		
 		for tea in t_attendnces:
 			try:
-				quiz_grade=MdlQuizGrades.objects.get(userid=tea.mdluser_id, quiz=tea.mdlquiz_id)
-				if not quiz_grade:
-					no_count=no_count+1
-					_file.write(str(tea.id)+',quiz_grade not present\n')                
-				tea.mdlgrade=quiz_grade.grade
-				tea.save()
-				count = count + 1
+				attempt_score = get_test_attempt_score(tea.test_id, tea.mdluser_id) if tea.mdlattempt_id else None
+				if attempt_score is not None:
+					tea.mdlgrade = attempt_score
+					tea.save()
+					count = count + 1
+				else:
+					quiz_grade = MdlQuizGrades.objects.get(userid=tea.mdluser_id, quiz=tea.mdlquiz_id)
+					if not quiz_grade:
+						no_count = no_count + 1
+						_file.write(str(tea.id) + ',quiz_grade not present\n')
+					tea.mdlgrade = quiz_grade.grade
+					tea.save()
+					count = count + 1
 			except:
-				_file.write(str(tea.id)+',not updated\n')
-				no_count=no_count+1
+				_file.write(str(tea.id) + ',not updated\n')
+				no_count = no_count + 1
 
 		_file.write('>> Script Completed. grades added, '+str(count)+'\n')
 		_file.write('>> Script Completed. grades not added, '+str(no_count)+'\n')

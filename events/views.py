@@ -2509,7 +2509,8 @@ def _get_cancel_test_options(user, role, foss_id):
             if t.training and t.training.batch and t.training.batch.batch_name
             else None
         )
-        label = '{} ({})'.format(t.id, batch_name) if batch_name else str(t.id)
+        tc_code = 'TC-{}'.format(t.id)
+        label = '{} ({})'.format(tc_code, batch_name) if batch_name else tc_code
         options.append({'id': t.id, 'label': label})
     return options
 
@@ -2618,45 +2619,42 @@ def organiser_cancel_test(request):
 
 @login_required
 def rp_cancel_test_requests(request):
-    # allow a training manager to view pending cancellation requests
+    # allow training manager to view pending cancellation requests
     if not is_resource_person(request.user):
         raise PermissionDenied()
 
-    foss_list = FossCategory.objects.filter(status=1).order_by('foss')
     foss_id, test_id, raw_test_id = _parse_cancel_filter_params(request.GET)
 
-    collection = None
-    searched = request.GET.get('foss') is not None or request.GET.get('test_id') is not None
+    rp_states = State.objects.filter(
+        resourceperson__user_id=request.user,
+        resourceperson__status=1,
+    )
+    base_qs = TestAttendance.objects.filter(
+        test__academic__state__in=rp_states,
+        status=5,
+    ).select_related(
+        'test',
+        'test__academic',
+        'test__academic__state',
+        'test__foss',
+        'test__organiser__user',
+        'test__training__batch',
+    ).order_by('-id')
 
-    if searched:
-        if not foss_id or not test_id:
-            messages.error(request, 'Please select a FOSS and enter a valid Test ID.')
-        else:
-            rp_states = State.objects.filter(
-                resourceperson__user_id=request.user,
-                resourceperson__status=1,
-            )
-            collection = TestAttendance.objects.filter(
-                test_id=test_id,
-                test__foss_id=foss_id,
-                test__academic__state__in=rp_states,
-                status=5,
-            ).select_related(
-                'test',
-                'test__academic',
-                'test__academic__state',
-                'test__foss',
-                'test__organiser__user',
-            ).order_by('id')
+    test_qs = Test.objects.filter(id__in=base_qs.values_list('test_id', flat=True))
+    test_filter = TestFilter(request.GET, user=request.user, queryset=test_qs)
+    collection = base_qs.filter(test__in=test_filter.qs)
+
+    if test_id:
+        collection = collection.filter(test_id=test_id)
 
     context = {
-        'foss_list': foss_list,
+        'form': test_filter.form,
         'selected_foss': foss_id,
         'selected_test_id': test_id,
         'raw_test_id': raw_test_id,
         'test_options': _get_cancel_test_options(request.user, 'rp', foss_id),
         'collection': collection,
-        'searched': searched,
     }
     return render(request, 'events/templates/test/rp_cancel_test.html', context)
 
@@ -2693,15 +2691,11 @@ def rp_approve_cancel_request(request, ta_id):
 
     messages.success(request, 'Cancellation request approved.')
 
-    foss_id = request.POST.get('foss') or ta.test.foss_id
-    test_id = request.POST.get('test_id') or ta.test_id
-    return redirect(
-        '{}?foss={}&test_id={}'.format(
-            reverse('events:rp_cancel_test_requests'),
-            foss_id,
-            test_id,
-        )
-    )
+    next_query = (request.POST.get('next_query') or '').strip()
+    base_url = reverse('events:rp_cancel_test_requests')
+    if next_query:
+        return redirect('{}?{}'.format(base_url, next_query))
+    return redirect(base_url)
 
 
 @login_required
