@@ -11,8 +11,10 @@ from django.core.exceptions import ObjectDoesNotExist
 from dateutil.relativedelta import relativedelta
 import os
 import os.path
+import logging
 from mdldjango.models import MdlUser
 register = template.Library()
+test_sync_logger = logging.getLogger('events.viewsv2')
 
 
 def participant_picture(user_id):
@@ -118,6 +120,13 @@ def can_enter_test(key, testcode):
         ta = TestAttendance.objects.get(mdluser_id=key, test_id=testcode)
         mdl = MdlQuizGrades.objects.filter(quiz=ta.mdlquiz_id, userid=key).order_by('-grade').first()
         if mdl and mdl.grade >= 40:
+            if ta.status < 3:
+                test_sync_logger.warning(
+                    "[can_enter_test] grade_override test_id=%s test_foss_id=%s mdluser_id=%s "
+                    "ta_status=%s ta_mdlcourse=%s ta_mdlquiz=%s mdl_grade=%s",
+                    ta.test_id, ta.test.foss_id, key, ta.status,
+                    ta.mdlcourse_id, ta.mdlquiz_id, mdl.grade
+                )
             return 3 # test completed with pass grade of 40 or more for given quiz 
         return ta.status
     except TestAttendance.DoesNotExist:
