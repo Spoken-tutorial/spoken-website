@@ -657,14 +657,22 @@ class AcademicPaymentStatusForm(forms.ModelForm):
   customer_id = forms.CharField(required = False)
   invoice_no = forms.CharField(required = False)
   remarks = forms.CharField(required = False)
+  subscription_start_date = forms.DateField(required=False, widget=DateInput())
   class Meta(object):
     model = AcademicPaymentStatus
     exclude = ['entry_user']
     widgets = {
     'payment_date':DateInput(),
+    'subscription_start_date':DateInput(),
     'phone':forms.NumberInput(),
     'amount':forms.NumberInput()
     }
+
+  def clean(self):
+    cleaned_data = super().clean()
+    if not cleaned_data.get('subscription_start_date') and cleaned_data.get('payment_date'):
+      cleaned_data['subscription_start_date'] = cleaned_data['payment_date']
+    return cleaned_data
 
   def __init__(self, *args, **kwargs):
     super().__init__(*args, **kwargs)
@@ -684,15 +692,23 @@ class OrganiserAcademicPaymentStatusForm(forms.ModelForm):
   customer_id = forms.CharField(required = False)
   invoice_no = forms.CharField(required = False)
   remarks = forms.CharField(required = False)
+  subscription_start_date = forms.DateField(required=False, widget=DateInput())
   
   class Meta(object):
     model = AcademicPaymentStatus
     exclude = ['entry_user']
     widgets = {
     'payment_date':DateInput(),
+    'subscription_start_date':DateInput(),
     'phone':forms.NumberInput(),
     'amount':forms.NumberInput()
     }
+
+  def clean(self):
+    cleaned_data = super().clean()
+    if not cleaned_data.get('subscription_start_date') and cleaned_data.get('payment_date'):
+      cleaned_data['subscription_start_date'] = cleaned_data['payment_date']
+    return cleaned_data
 
   def __init__(self, *args, **kwargs):
     super().__init__(*args, **kwargs)

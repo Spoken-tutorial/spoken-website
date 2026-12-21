@@ -20,6 +20,23 @@ from reportlab.platypus import (
 )
 
 
+def get_subscription_dates(payment):
+    
+   # returns (start_date, end_date) for a payment, using subscription_start_date 
+   
+    from dateutil.relativedelta import relativedelta
+    start_date = getattr(payment, 'subscription_start_date', None) or getattr(payment, 'payment_date', None)
+    if not start_date:
+        return None, None
+    sub_raw = getattr(payment, 'subscription', None)
+    sub_days = int(sub_raw) if sub_raw and str(sub_raw).isdigit() else 365
+    if sub_days % 365 == 0:
+        end_date = start_date + relativedelta(months=12 * (sub_days // 365))
+    else:
+        end_date = start_date + timedelta(days=sub_days)
+    return start_date, end_date
+
+
 def format_ordinal_date(d):
     """
     Formats a datetime.date object into a readable ordinal format.
@@ -809,14 +826,14 @@ def generate_college_loa_pdf(payment):
     except (ValueError, TypeError):
         amount_formatted = str(payment.amount)
 
-    sub_days = int(payment.subscription) if payment.subscription and str(payment.subscription).isdigit() else 365
-    expiry_date = payment.payment_date + timedelta(days=sub_days)
+    sub_start_date, expiry_date = get_subscription_dates(payment)
+    sub_start_formatted = format_ordinal_date(sub_start_date)
     expiry_formatted = format_ordinal_date(expiry_date)
 
     p2_text = (
         f"We support and motivate institutes to train students in Basic Computer, Software and IT Skills. "
         f"The course and the training are offered for <b>Rs. {amount_formatted}/-</b>. This letter is issued for "
-        f"a period of one year, from <b>{date_formatted}</b> to <b>{expiry_formatted}</b>, to <b>{institution}</b>."
+        f"a period of one year, from <b>{sub_start_formatted}</b> to <b>{expiry_formatted}</b>, to <b>{institution}</b>."
     )
     p2 = Paragraph(p2_text, body_style)
     _, h2 = p2.wrap(487.27, 100)
@@ -960,12 +977,12 @@ def generate_school_loa_pdf(payment):
     y = y - h1 - 14
 
     # 6. Second Paragraph (School Curriculum & Validity)
-    sub_days = int(payment.subscription) if payment.subscription and str(payment.subscription).isdigit() else 365
-    expiry_date = payment.payment_date + timedelta(days=sub_days)
+    sub_start_date, expiry_date = get_subscription_dates(payment)
+    sub_start_formatted = format_ordinal_date(sub_start_date)
     expiry_formatted = format_ordinal_date(expiry_date)
 
     p2_text = (
-        f"This Letter of Association (LoA) is valid from <b>{date_formatted}</b> to <b>{expiry_formatted}</b>. "
+        f"This Letter of Association (LoA) is valid from <b>{sub_start_formatted}</b> to <b>{expiry_formatted}</b>. "
         f"Through this association, students will develop skills in Basic IT, Coding, AI, STEM, Animation & Graphics, "
         f"and subject specific courses. The programme also offers courses to enhance teachers’ professional skills and "
         f"support effective teaching and learning."
@@ -1054,9 +1071,9 @@ def generate_college_loc_pdf(payment, academic_year=None, report_type=None):
             end_date = datetime.date(end_yr, 6, 30)
             academic_session = f"{start_yr}-{end_yr}"
     else:
-        start_date = payment.payment_date
-        effective_days = 182 if is_half_yearly else sub_days
-        end_date = start_date + timedelta(days=effective_days)
+        from dateutil.relativedelta import relativedelta
+        start_date, full_end_date = get_subscription_dates(payment)
+        end_date = (start_date + relativedelta(months=6)) if is_half_yearly else full_end_date
         period_label = " (Half-Yearly)" if is_half_yearly else ""
         academic_session = f"{start_date.year}-{end_date.year}{period_label}" if start_date.year != end_date.year else f"{start_date.year}{period_label}"
 
@@ -1352,9 +1369,9 @@ def generate_school_loc_pdf(payment, academic_year=None, report_type=None):
             end_date = datetime.date(end_yr, 6, 30)
             academic_session = f"{start_yr}-{end_yr}"
     else:
-        start_date = payment.payment_date
-        effective_days = 182 if is_half_yearly else sub_days
-        end_date = start_date + timedelta(days=effective_days)
+        from dateutil.relativedelta import relativedelta
+        start_date, full_end_date = get_subscription_dates(payment)
+        end_date = (start_date + relativedelta(months=6)) if is_half_yearly else full_end_date
         period_label = " (Half-Yearly)" if is_half_yearly else ""
         academic_session = f"{start_date.year}-{end_date.year}{period_label}" if start_date.year != end_date.year else f"{start_date.year}{period_label}"
 
@@ -1682,9 +1699,8 @@ def generate_college_appreciation_pdf(payment, organiser=None, organiser_id=None
             pass
 
     # 2. Reference Number and Date
-    sub_days = int(payment.subscription) if payment.subscription and str(payment.subscription).isdigit() else 365
-    issue_date = payment.payment_date + timedelta(days=sub_days)
-    year = payment.payment_date.year if (hasattr(payment, 'payment_date') and payment.payment_date) else 2026
+    sub_start_date, issue_date = get_subscription_dates(payment)
+    year = sub_start_date.year if sub_start_date else 2026
     ref_no = get_or_create_academic_document(payment, 'APP', year=year, recipient_name=faculty_name, organiser=organiser)
     display_ref = f"Ref.No. {ref_no}" if not ref_no.startswith("Ref.No.") else ref_no
 
@@ -1704,7 +1720,7 @@ def generate_college_appreciation_pdf(payment, organiser=None, organiser_id=None
     academic = payment.academic
     institution = academic.institution_name
     state = academic.state.name if academic.state else (payment.state.name if payment.state else "")
-    acad_year = f"{payment.payment_date.year}-{str(payment.payment_date.year + 1)[-2:]}"
+    acad_year = f"{sub_start_date.year}-{str(sub_start_date.year + 1)[-2:]}"
 
     # Recipient block
     recipient_style = ParagraphStyle(
@@ -1854,9 +1870,8 @@ def generate_school_appreciation_pdf(payment, organiser=None, organiser_id=None)
             pass
 
     # 2. Reference Number and Date
-    sub_days = int(payment.subscription) if payment.subscription and str(payment.subscription).isdigit() else 365
-    issue_date = payment.payment_date + timedelta(days=sub_days)
-    year = payment.payment_date.year if (hasattr(payment, 'payment_date') and payment.payment_date) else 2026
+    sub_start_date, issue_date = get_subscription_dates(payment)
+    year = sub_start_date.year if sub_start_date else 2026
     ref_no = get_or_create_academic_document(payment, 'APP', year=year, recipient_name=faculty_name, organiser=organiser)
     display_ref = f"Ref.No. {ref_no}" if not ref_no.startswith("Ref.No.") else ref_no
 
@@ -1876,7 +1891,7 @@ def generate_school_appreciation_pdf(payment, organiser=None, organiser_id=None)
     academic = payment.academic
     institution = academic.institution_name
     state = academic.state.name if academic.state else (payment.state.name if payment.state else "")
-    acad_year = f"{payment.payment_date.year}-{str(payment.payment_date.year + 1)[-2:]}"
+    acad_year = f"{sub_start_date.year}-{str(sub_start_date.year + 1)[-2:]}"
 
     # Recipient block
     recipient_style = ParagraphStyle(

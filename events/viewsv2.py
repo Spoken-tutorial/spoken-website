@@ -3626,7 +3626,7 @@ class AcademicKeyCreateView(CreateView):
 
 
       Subscription_time = int(self.object.subscription)
-      expiry_date = self.object.payment_date + timedelta(days=Subscription_time)
+      expiry_date = self.object.expiry_date or (self.object.payment_date + timedelta(days=Subscription_time))
 
       ac_key = AcademicKey()      
       ac_key.ac_pay_status = self.object
@@ -3707,7 +3707,7 @@ class OrganiserAcademicKeyCreateView(CreateView):
         hex_key = u_key.hex
 
         Subscription_time = int(self.object.subscription)
-        expiry_date = self.object.payment_date + timedelta(days=Subscription_time)
+        expiry_date = self.object.expiry_date or (self.object.payment_date + timedelta(days=Subscription_time))
 
         ac_key = AcademicKey()      
         ac_key.ac_pay_status = self.object
@@ -4056,7 +4056,9 @@ class DownloadLOCView(View):
         if not is_staff:
             if is_half_yearly:
                 if not payment.is_half_yearly_available:
-                    half_date = payment.payment_date + timedelta(days=180) if payment.payment_date else payment.expiry_date
+                    from dateutil.relativedelta import relativedelta
+                    start_dt = getattr(payment, 'effective_start_date', None) or payment.payment_date
+                    half_date = (start_dt + relativedelta(months=6)) if start_dt else payment.expiry_date
                     raise PermissionDenied(f"Half-Yearly Training Report will be available after completion of 6 months on {half_date.strftime('%d %B, %Y')}.")
             else:
                 if not payment.is_loc_available:

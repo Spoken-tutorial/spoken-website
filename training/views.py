@@ -1160,7 +1160,7 @@ def add_Academic_key(ac_pay_status_object, subscription):
 	hex_key = u_key.hex
 
 	Subscription_time = int(subscription)
-	expiry_date = ac_pay_status_object.payment_date + timedelta(days=Subscription_time)
+	expiry_date = getattr(ac_pay_status_object, 'expiry_date', None) or (ac_pay_status_object.payment_date + timedelta(days=Subscription_time))
 
 	ac_key = AcademicKey()      
 	ac_key.ac_pay_status = ac_pay_status_object
