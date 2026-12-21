@@ -326,6 +326,9 @@
             success: function(data) {
               if(data && data['batch_status']) {
                 $('.course_type').prop('disabled', false);
+                if ($('.foss_category').val() == '1' && $('.course').val()) {
+                  loadLanguageLevelOptions('1', $('.course').val());
+                }
                } else {
                 $('.batch').val('');
                 alert('No. of training requests for selected batch exceeded.');
@@ -404,6 +407,11 @@ $('.course').on('change', function() {
 });
 
 function loadLanguageLevelOptions(foss_category, course_id) {
+  if (!course_id) {
+    $('#id_fossmdlmap').html('');
+    $('.language-level-fields').hide();
+    return;
+  }
   var batch_id = $('.batch').val();
 
   $.ajax({
@@ -411,12 +419,17 @@ function loadLanguageLevelOptions(foss_category, course_id) {
     type: "POST",
     data: {
       foss_category: foss_category,
-      course_id: course_id || '',
+      course_id: course_id,
       batch_id: batch_id || ''
     },
     success: function(res) {
-      $('#id_fossmdlmap').html(res.fossmdl);
-      $('.language-level-fields').show();
+      if (res && res.fossmdl && res.fossmdl.trim() !== '') {
+        $('#id_fossmdlmap').html(res.fossmdl);
+        $('.language-level-fields').show();
+      } else {
+        $('#id_fossmdlmap').html('');
+        $('.language-level-fields').hide();
+      }
     },
     error: function(xhr, status, error) {
       console.error('Error loading language/level:', error);
