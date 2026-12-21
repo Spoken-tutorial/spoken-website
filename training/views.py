@@ -67,6 +67,10 @@ import logging
 
 logger = logging.getLogger("mail_logs.training")
 
+def can_manage_ilw_events(user):
+	"""ILW event management pages are only for Resource Persons and Administrators."""
+	return bool(user.is_authenticated and (is_resource_person(user) or is_administrator(user)))
+
 def ensure_username_equals_email(user):
     """
     Ensure Django username always matches email.
@@ -88,6 +92,9 @@ class TrainingEventCreateView(CreateView):
 	success_url = "/software-training/"
 
 	@method_decorator(group_required("Resource Person"))
+	def dispatch(self, *args, **kwargs):
+		return super(TrainingEventCreateView, self).dispatch(*args, **kwargs)
+
 	def get(self, request, *args, **kwargs):
 		form = self.form_class()
 		context = {'form': self.form_class()}
@@ -486,6 +493,9 @@ def register_user(request):
 def reg_success(request, user_type):
 	context = {}
 	template_name = "reg_success.html"
+	if not request.user.is_authenticated:
+		next_url = reverse('training:list_events', kwargs={'status': 'ongoing'})
+		return HttpResponseRedirect('{}?next={}'.format(settings.LOGIN_URL, next_url))
 	if request.method == 'POST':
 		name = request.POST.get('name')
 		email = request.POST.get('email')
@@ -601,6 +611,8 @@ class EventPraticipantsListView(ListView):
 
 
 def edit_training_event(request, pk):
+	if not can_manage_ilw_events(request.user):
+		raise PermissionDenied()
 	event = get_object_or_404(TrainingEvents, id=pk)
 	fossess = FossCategory.objects.filter(id__in=CourseMap.objects.filter(category=0, test=1).values('foss_id'))
 	context = {}
@@ -914,7 +926,9 @@ class EventAttendanceListView(ListView):
 	success_url = ""
 
 	def dispatch(self, *args, **kwargs):
-		self.event = TrainingEvents.objects.get(pk=kwargs['eventid'])
+		if not can_manage_ilw_events(self.request.user):
+			raise PermissionDenied()
+		self.event = get_object_or_404(TrainingEvents, pk=kwargs['eventid'])
 		main_query = (Participant.objects.filter(event_id=kwargs['eventid'])
 				  .annotate(attendance_marked=Exists(
 					  EventAttendance.objects.filter(
@@ -1262,10 +1276,12 @@ class EventTrainingCertificateView(FDPTrainingCertificate, View):
     return super(EventTrainingCertificateView, self).dispatch(*args, **kwargs)
 
   def post(self, request, *args, **kwargs):
+    if not request.user.is_authenticated:
+      raise PermissionDenied()
     eventid = self.request.POST.get("eventid")
-    event = TrainingEvents.objects.get(id=eventid)
-    participantname = self.request.user.first_name+" "+self.request.user.last_name
-    if event:
+    event = get_object_or_404(TrainingEvents, id=eventid)
+    # only a registered participant of this event can get its certificate
+    if registartion_successful(self.request.user, event):
       return self.create_fdptraining_certificate(event, self.request.user)
     else:
       messages.error(self.request, "Permission Denied!")
@@ -1277,7 +1293,7 @@ class BatchTrainingCertificateView(FDPTrainingCertificate, View):
         eventid = request.POST.get("eventid")
         event = get_object_or_404(TrainingEvents, id=eventid)
 
-        if event.download_access != request.user.email:
+        if not request.user.is_authenticated or not event.download_access or event.download_access != request.user.email:
             messages.error(request, "Permission Denied!")
             return HttpResponseRedirect("/")
 
@@ -1466,6 +1482,7 @@ def participant_transactions(request, purpose):
 
 
 
+@login_required
 def transaction_csv(request, purpose):
 # export statistics training data as csv
 	collectionSet = None
@@ -1749,11 +1766,16 @@ def ajax_refresh_payment_status(request):
 
 @csrf_exempt
 def ajax_add_teststatus(request):
+	if not request.user.is_authenticated:
+		return JsonResponse({'status': 'error', 'message': 'Permission Denied'}, status=403)
 	partid = int(request.POST.get("partid"))
 	mdlcourseid = int(request.POST.get("mdlcourseid"))
 	mdlquizid = int(request.POST.get("mdlquizid"))
 	fossid = int(request.POST.get("fossid"))
 	eventid = int(request.POST.get("eventid"))
+	# a user can add a test entry only against their own registration
+	if not Participant.objects.filter(id=partid, event_id=eventid, user=request.user).exists():
+		return JsonResponse({'status': 'error', 'message': 'Permission Denied'}, status=403)
 	fossId = FossCategory.objects.get(id=fossid)
 
 	useremail = request.user.email
@@ -1928,8 +1950,10 @@ class EventTestCertificateView(ILWTestCertificate, View):
     return super(EventTestCertificateView, self).dispatch(*args, **kwargs)
 
   def post(self, request, *args, **kwargs):
+    if not request.user.is_authenticated:
+      raise PermissionDenied()
     eventid = self.request.POST.get("eventid")
-    event = TrainingEvents.objects.get(id=eventid)
+    event = get_object_or_404(TrainingEvents, id=eventid)
     from training.helpers import sync_and_check_test_status
     if event.event_type == "HN":
         teststatuses = EventTestStatus.objects.filter(event_id=eventid, participant__user=self.request.user, mdlemail=self.request.user.email)
@@ -1954,7 +1978,7 @@ class BatchTestCertificateView(ILWTestCertificate, View):
         eventid = request.POST.get("eventid")
         event = get_object_or_404(TrainingEvents, id=eventid)
 
-        if event.download_access != request.user.email:
+        if not request.user.is_authenticated or not event.download_access or event.download_access != request.user.email:
             messages.error(request, "Permission Denied!")
             return HttpResponseRedirect("/")
 
