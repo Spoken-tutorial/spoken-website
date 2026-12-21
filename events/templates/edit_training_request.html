@@ -175,21 +175,30 @@ $('.course').on('change', function() {
         }
       });
       function loadLanguageLevelOptions(foss_category, course_id) {
+        if (!course_id) {
+          $('#id_fossmdlmap').html('');
+          $('.language-level-fields').hide();
+          return;
+        }
         $.ajax({
           url: "/software-training/get-language-level-option/",
           type: "POST",
           data: {
             foss_category: foss_category,
-            course_id: course_id || ''
+            course_id: course_id,
+            batch_id: $('.batch').val() || ''
           },
           success: function(res) {
-            if(res && res.fossmdl) {
+            if(res && res.fossmdl && res.fossmdl.trim() !== '') {
               $('#id_fossmdlmap').html(res.fossmdl);
+              $('.language-level-fields').show();
+            } else {
+              $('#id_fossmdlmap').html('');
+              $('.language-level-fields').hide();
             }
-            $('.language-level-fields').show();
           },
           error: function() {
-            $('.language-level-fields').show();
+            $('.language-level-fields').hide();
           }
         });
       }
