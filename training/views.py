@@ -142,8 +142,13 @@ class TrainingEventsListView(ListView):
         if self.status == 'ongoing':
             self.events = TrainingEvents.objects.filter(event_end_date__gte=today).order_by('registartion_end_date')
         if self.status == 'myevents':
+            paid_filter = (
+                Q(payment_status__status=1)
+                | Q(payment_status__transaction__order_status="CHARGED")
+                | (Q(registartion_type__in=(1, 3)) & Q(event__payment_required=False))
+            )
             participants = Participant.objects.filter(
-                Q(payment_status__status=1)|Q(registartion_type__in=(1,3)),
+                paid_filter,
                 user_id=self.request.user.id)
             self.participants = participants  # Store participants separately
             # Get TrainingEvents for filtering
@@ -179,8 +184,13 @@ class TrainingEventsListView(ListView):
             
             # Get participant data for the filtered events
             if self.request.user:
+                paid_filter = (
+                    Q(payment_status__status=1)
+                    | Q(payment_status__transaction__order_status="CHARGED")
+                    | (Q(registartion_type__in=(1, 3)) & Q(event__payment_required=False))
+                )
                 participants = Participant.objects.filter(
-                    Q(payment_status__status=1)|Q(registartion_type__in=(1,3)),
+                    paid_filter,
                     user_id=self.request.user.id,
                     event_id__in=filtered_events.values_list('id', flat=True)
                 )
@@ -533,8 +543,11 @@ def reg_success(request, user_type):
 			else:
 				form_data.registartion_type = 2 #Manual reg- paid 500
 
+			paid_filter = Q(payment_status__status=1) | Q(payment_status__transaction__order_status="CHARGED")
+			if not event.payment_required:
+				paid_filter |= Q(registartion_type__in=(1, 3))
 			part = Participant.objects.filter(
-				Q(payment_status__status = 1)|Q(registartion_type__in  = (1,3)),
+				paid_filter,
 				user = request.user, event = form_data.event)
 
 			if part.exists():
@@ -916,13 +929,12 @@ class EventAttendanceListView(ListView):
 			self.queryset = main_query
 			self.unsuccessful_payee = Participant.objects.none()
 		else:
-			self.queryset = main_query.filter(Q(payment_status__status=1)| Q(registartion_type__in=(1,3)) | Q(payment_status__transaction__order_status="CHARGED"))
-			successful_user_ids = main_query.filter(
-				Q(payment_status__status=1) | 
-				Q(registartion_type__in=(1,3)) | 
-				Q(payment_status__transaction__order_status="CHARGED")
-			).values_list('user_id', flat=True)
-			self.unsuccessful_payee = main_query.filter(Q(payment_status__status__in=(0,2)) &  ~Q(payment_status__transaction__order_status="CHARGED")).exclude(user_id__in=successful_user_ids).select_related('payment_status')
+			paid_filter = Q(payment_status__status=1) | Q(payment_status__transaction__order_status="CHARGED")
+			if not self.event.payment_required:
+				paid_filter |= Q(registartion_type__in=(1, 3))
+			self.queryset = main_query.filter(paid_filter)
+			successful_user_ids = self.queryset.values_list('user_id', flat=True)
+			self.unsuccessful_payee = main_query.filter(Q(payment_status__status__in=(0,2)) & ~Q(payment_status__transaction__order_status="CHARGED")).exclude(user_id__in=successful_user_ids).select_related('payment_status')
 			if self.event.training_status == 1:
 				self.queryset = main_query.filter(reg_approval_status=1)
 
@@ -1562,7 +1574,10 @@ class EventParticipantsListView(ListView):
 		elif self.event.training_status == 1:
 			return main_query.filter(reg_approval_status=1).select_related('college', 'state')
 		else:
-			return main_query.filter(Q(payment_status__status=1)| Q(registartion_type__in=(1,3)))
+			paid_filter = Q(payment_status__status=1) | Q(payment_status__transaction__order_status="CHARGED")
+			if not self.event.payment_required:
+				paid_filter |= Q(registartion_type__in=(1, 3))
+			return main_query.filter(paid_filter)
 
 	def get_context_data(self, **kwargs):
 		context = super(EventParticipantsListView, self).get_context_data(**kwargs)
