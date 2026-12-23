@@ -1833,6 +1833,7 @@ class AcademicPaymentStatus(models.Model):
   subscription =  models.CharField(max_length = 50, choices = SUBSCRIPTION_CHOICES)
   transactionid = models.CharField(max_length=100, null=True)
   payment_date = models.DateField()
+  subscription_start_date = models.DateField(null=True, blank=True)
   payment_status = models.CharField(max_length = 50, choices = PAYMENT_STATUS_CHOICES)
   college_type = models.CharField(max_length = 50)
   salutation = models.CharField(max_length = 50, choices = SALUTATION_CHOICES, default='Principal', blank=True, null=True)
@@ -1850,11 +1851,19 @@ class AcademicPaymentStatus(models.Model):
   approved_on = models.DateTimeField(null=True, blank=True)
   
   @property
+  def effective_start_date(self):
+    return self.subscription_start_date or self.payment_date
+
+  @property
   def expiry_date(self):
-    if not self.payment_date:
+    start_date = self.effective_start_date
+    if not start_date:
       return None
+    from dateutil.relativedelta import relativedelta
     sub_days = int(self.subscription) if self.subscription and str(self.subscription).isdigit() else 365
-    return self.payment_date + timedelta(days=sub_days)
+    if sub_days % 365 == 0:
+      return start_date + relativedelta(months=12 * (sub_days // 365))
+    return start_date + timedelta(days=sub_days)
 
   @property
   def is_loc_available(self):
@@ -1864,17 +1873,22 @@ class AcademicPaymentStatus(models.Model):
 
   @property
   def is_half_yearly_available(self):
-    if not self.payment_date:
+    start_date = self.effective_start_date
+    if not start_date:
       return False
-    return date.today() >= (self.payment_date + timedelta(days=180))
+    from dateutil.relativedelta import relativedelta
+    return date.today() >= (start_date + relativedelta(months=6))
 
   @property
   def is_certificate_available(self):
-    if not self.payment_date:
+    start_date = self.effective_start_date
+    if not start_date:
       return False
+    from dateutil.relativedelta import relativedelta
     sub_days = int(self.subscription) if self.subscription and str(self.subscription).isdigit() else 365
-    threshold_days = 180 if sub_days <= 182 else sub_days
-    return date.today() >= (self.payment_date + timedelta(days=threshold_days))
+    if sub_days <= 182:
+      return date.today() >= (start_date + relativedelta(months=6))
+    return date.today() >= self.expiry_date
 
   def __str__(self):
     return self.academic.institution_name

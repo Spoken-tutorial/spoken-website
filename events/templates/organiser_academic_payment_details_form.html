@@ -104,6 +104,14 @@
 			</div>
 
 			<div class="form-group">
+				<label class="col-sm-2 control-label" for= "id_subscription_start_date">Subscription Start Date</label>
+				<div class="col-sm-9">
+				{% render_field form.subscription_start_date class+="form-control subscription_start_date" %}
+				{{ form.subscription_start_date.errors }}
+				</div>
+			</div>
+
+			<div class="form-group">
 				<label class="col-sm-2 control-label" for= "id_payment_status">Payment Status <sup style="color:red";>*</sup></label>
 				<div class="col-sm-9">
 				{% render_field form.payment_status class+="form-control payment_status" %}
