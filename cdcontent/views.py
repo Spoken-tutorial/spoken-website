@@ -10,6 +10,7 @@ from datetime import datetime,date
 from django.conf import settings
  
 from django.db.models import Q
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse, FileResponse
 from django.shortcuts import render, redirect
 from django.views.decorators.csrf import csrf_protect, csrf_exempt
@@ -235,9 +236,36 @@ def add_srt_file(archive, tr_rec, filepath, eng_flag, srt_files):
             srt_files.add(filepath)
             archive.write(settings.MEDIA_ROOT + filepath, 'spoken/' + filepath)
 
+def event_zip_response(zipfile_name):
+    """Send an ILW event zip to the user.
+
+    With ILW_ZIP_X_ACCEL_REDIRECT on, nginx keeps /media/cdimage/event_<id>.zip internal and
+    serves it only for this header, so knowing the file URL is not enough to download it.
+    """
+    url = '/media/cdimage/{}'.format(zipfile_name)
+    if getattr(settings, 'ILW_ZIP_X_ACCEL_REDIRECT', False):
+        response = HttpResponse(content_type='application/zip')
+        response['Content-Disposition'] = 'attachment; filename="{}"'.format(zipfile_name)
+        response['X-Accel-Redirect'] = url
+        return response
+    return redirect(url)
+
+
+def can_download_ilw_course(user, event_id):
+    """Same rule as the "Download CD Content" button on the My Events page."""
+    from training.models import Participant, TrainingEvents
+    from training.templatetags.trainingdata import registartion_successful
+    event = TrainingEvents.objects.filter(id=event_id).first()
+    if not event:
+        return False
+    approved = Participant.objects.filter(event=event, user=user, reg_approval_status=1).exists()
+    return approved and registartion_successful(user, event)
+
+
 @login_required
 def download_ilw_course(request, event_id):
-    print("inside download_ilw_course")
+    if not can_download_ilw_course(request.user, event_id):
+        raise PermissionDenied()
     #check if the event zip already exists : event_<event_id>.zip
     zipfile_name = f"event_{event_id}.zip"
     file_path = os.path.join(settings.MEDIA_ROOT, "cdimage", zipfile_name)
@@ -255,8 +283,7 @@ def download_ilw_course(request, event_id):
             file_path,
             os.path.getsize(file_path),
         )
-        print(f"ZIP file exists : {file_path}")
-        return redirect('/media/cdimage/{}'.format(zipfile_name))
+        return event_zip_response(zipfile_name)
         # response = FileResponse(open(file_path, 'rb'), content_type='application/zip')
         # response['Content-Disposition'] = 'attachment; filename="{}"'.format(zipfile_name)
         # return response
@@ -266,9 +293,8 @@ def download_ilw_course(request, event_id):
             event_id,
             file_path,
         )
-        print(f"ZIP file do not exist : {file_path}")
-        response = internal_computation(request, 'general', event_id)
-        return response
+        internal_computation(request, 'general', event_id)
+        return event_zip_response(zipfile_name)
         
 
 
