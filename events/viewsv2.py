@@ -791,6 +791,8 @@ class TrainingRequestEditView(CreateView):
           return self.form_invalid(form)
 
       # Assigning values
+      old_course_id = self.training.course_id
+      old_fossmdlmap_id = self.training.fossmdlmap_id
       self.training.department = selectedDept
       self.training.batch = selectedBatch
       self.training.course_type = form.cleaned_data['course_type']
@@ -806,6 +808,11 @@ class TrainingRequestEditView(CreateView):
         return self.form_invalid(form)
       # save form
       self.training.save()
+      logger.info(
+          "[TrainingRequestEditView] training_id=%s course_id=%s->%s fossmdlmap_id=%s->%s",
+          self.training.id, old_course_id, self.training.course_id,
+          old_fossmdlmap_id, self.training.fossmdlmap_id
+      )
 
     except:
       return self.form_invalid(form)

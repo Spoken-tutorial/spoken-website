@@ -1,4 +1,5 @@
 # Third Party Stuff
+import logging
 from django import template
 from django.contrib.auth.models import User
 
@@ -7,6 +8,7 @@ from events.models import Test, TestAttendance, TrainingAttendance, FossMdlCours
 from mdldjango.models import *
 
 register = template.Library()
+test_sync_logger = logging.getLogger('events.viewsv2')
 
 def get_participant_score(key):
     try:
@@ -36,6 +38,10 @@ def get_participant_mark(rid, mdluser_id):
         if ta.mdlquiz_id:
             mdl = MdlQuizGrades.objects.filter(quiz = ta.mdlquiz_id, userid = mdluser_id).order_by('-grade').first()
             if mdl:
+                test_sync_logger.info(
+                    "[get_participant_mark] test_id=%s test_foss_id=%s mdluser_id=%s ta_mdlquiz=%s grade=%s",
+                    rid, ta.test.foss_id, mdluser_id, ta.mdlquiz_id, mdl.grade
+                )
                 return round(mdl.grade, 1)
             return None
     except TestAttendance.DoesNotExist:
@@ -59,9 +65,15 @@ def get_moodle_courseid(rid, mdluser_id):
                 if cmap_foss in (43, 97):
                     
                     foss_id = test.foss_id
+                old_fossmdlmap_id = training.fossmdlmap_id
                 fossmdlmap = FossMdlCourses.objects.filter(foss_id = foss_id).first()
                 training.fossmdlmap_id = fossmdlmap.id
                 training.save()
+                test_sync_logger.warning(
+                    "[get_moodle_courseid] mutated training_id=%s test_id=%s test_foss_id=%s "
+                    "cmap_foss=%s old_fossmdlmap_id=%s (fmap_foss=%s) -> new_fossmdlmap_id=%s",
+                    training.id, rid, test.foss_id, cmap_foss, old_fossmdlmap_id, fmap_foss, fossmdlmap.id
+                )
         except:
             pass
     try:
