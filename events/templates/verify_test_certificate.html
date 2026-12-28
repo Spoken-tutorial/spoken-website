@@ -49,6 +49,11 @@
   <div align="center"><a href="{% url 'events:verify_test_certificate' %}" ><u> Verify serial number</u></a></div>
 </div>
 {% else %}
+    {% if revoked %}
+    <div class="alert alert-danger text-center" style="margin: 15px auto; max-width: 600px;">
+        <strong>This certificate has been revoked and is no longer valid.</strong>
+    </div>
+    {% endif %}
     <div class="modal fade" id="invalidModal" tabindex="-1" role="dialog" aria-labelledby="invalidModalLabel" aria-hidden="true">
         <div class="modal-dialog">
           <div class="modal-content">

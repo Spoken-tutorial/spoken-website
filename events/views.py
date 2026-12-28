@@ -2527,6 +2527,31 @@ def ajax_cancel_tests(request):
     return HttpResponse(json.dumps({'tests': tests}), content_type='application/json')
 
 
+def _get_ineligible_second_attempt_mdluser_ids(test, attendances_qs):
+    # return mdluser_ids that have a subseqeuent non cancelled attempt in same training
+    if not test.training_id:
+        return set()
+    ta_list = list(attendances_qs.values_list('id', 'mdluser_id', 'created'))
+    if not ta_list:
+        return set()
+    mdluser_ids = [uid for _, uid, _ in ta_list]
+    other_attempts = TestAttendance.objects.filter(
+        test__training_id=test.training_id,
+        mdluser_id__in=mdluser_ids,
+        status__gte=2,
+    ).exclude(test_id=test.id).exclude(status__in=[5, 6]).values_list('mdluser_id', 'id', 'created')
+    later_by_user = {}
+    for uid, oid, ocreated in other_attempts:
+        later_by_user.setdefault(uid, []).append((oid, ocreated))
+    ineligible = set()
+    for ta_id, uid, ta_created in ta_list:
+        for oid, ocreated in later_by_user.get(uid, []):
+            if ocreated > ta_created or (ocreated == ta_created and oid > ta_id):
+                ineligible.add(uid)
+                break
+    return ineligible
+
+
 @login_required
 def organiser_cancel_test(request):
     # allow organiser to submit test attempt cancellation request
@@ -2570,10 +2595,12 @@ def organiser_cancel_test(request):
                     if not ids:
                         messages.warning(request, 'Please select at least one student.')
                     else:
-                        attendances = TestAttendance.objects.filter(
+                        base_attendances = TestAttendance.objects.filter(
                             id__in=ids,
                             test_id=test.id,
                         ).exclude(status__in=[5, 6])
+                        ineligible_uids = _get_ineligible_second_attempt_mdluser_ids(test, base_attendances)
+                        attendances = base_attendances.exclude(mdluser_id__in=ineligible_uids)
                         now_iso = django_timezone.now().isoformat()
                         updated = 0
                         for ta in attendances:
@@ -2603,7 +2630,9 @@ def organiser_cancel_test(request):
                         )
                     )
 
-                participants = TestAttendance.objects.filter(test_id=test.id).order_by('id')
+                participants_qs = TestAttendance.objects.filter(test_id=test.id).order_by('id')
+                ineligible_uids = _get_ineligible_second_attempt_mdluser_ids(test, participants_qs)
+                participants = participants_qs.exclude(mdluser_id__in=ineligible_uids)
 
     context = {
         'foss_list': foss_list,
@@ -3772,6 +3801,9 @@ def key_verification(serial):
         certificate = TestAttendance.objects.filter(password=serial).first()
         if certificate is None:
             certificate = TestAttendance.objects.get(alt_password=serial)
+        if certificate.status == 6:
+            context['revoked'] = True
+            return context
         if not certificate.student:
             name = certificate.mdluser_firstname+" "+certificate.mdluser_lastname
         else:    
