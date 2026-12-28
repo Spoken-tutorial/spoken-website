@@ -12,6 +12,15 @@
 .info-table td{
   display: flex;
 }
+.field-error {
+  display: none;
+  color: #d9534f;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.form-group.has-error .form-control {
+  border-color: #d9534f;
+}
 </style>
 {% endblock %}
 {% block search %}{% endblock %}
@@ -64,6 +73,7 @@
                   <div class="col-lg-8">
                       {% render_field form.name class+="form-control name"  %}
                       {{ form.name.errors }}
+                      <span class="field-error text-danger" id="error_name"></span>
                   </div>
                   </div>
                   <div class="form-group">
@@ -71,6 +81,7 @@
                     <div class="col-lg-8">
                           {% render_field form.email class+="form-control email"  %}
                           {{ form.email.errors }}
+                          <span class="field-error text-danger" id="error_email"></span>
                       <a href="#" class="btn btn-primary mb-2" onclick="send_otp();" id="send_otp" style="display: none; margin-top: 10px;">Send OTP</a>
                       </div>
                       
@@ -97,6 +108,7 @@
                       <div class="col-lg-8">
                           {% render_field form.phone class+="form-control phone"  %}
                           {{ form.phone.errors }}
+                          <span class="field-error text-danger" id="error_phone"></span>
                           <small>(Please provide a valid phone number. It will help us to contact you for any updates.)</small>
                       </div>
 
@@ -106,6 +118,7 @@
                       <div class="col-lg-8">
                           {% render_field form.apaar_id class+="form-control apaar_id" placeholder="Enter 12-digit APAAR ID" %}
                           {{ form.apaar_id.errors }}
+                          <span class="field-error text-danger" id="error_apaar_id"></span>
                           <small>(Not mandatory, leave blank if unavailable)</small>
                       </div>
                     </div>
@@ -139,6 +152,7 @@
                       <div class="col-lg-8">
                           {% render_field form.gender class+="form-control gender"  %}
                           {{ form.gender.errors }}
+                          <span class="field-error text-danger" id="error_gender"></span>
                       </div>
                   </div>
                   {% if event_obj.event_type == "PDP"%}
@@ -156,6 +170,7 @@
                      <label class="col-lg-4 control-label" for="id_new_company">Add New Company<sup style="color:black" ;="">*</sup></label>
                       <div class="col-lg-8">
                       <input type="text" name="new_company" maxlength="200" class="form-control new_company" id="id_new_company">
+                      <span class="field-error text-danger" id="error_company"></span>
                       </div>
                      </div>
                     {% endif %}
@@ -164,6 +179,7 @@
                       <div class="col-lg-8">
                           {% render_field form.state class+="form-control state"  %}
                           {{ form.state.errors }}
+                          <span class="field-error text-danger" id="error_state"></span>
                       </div>
                   </div>
                   {% if event_obj.event_type == "CDP" or event_obj.event_type == "PDP"  %}
@@ -172,6 +188,7 @@
                       <div class="col-lg-8">
                           {% render_field form.city class+="form-control city" %}
                           {{ form.city.errors }}
+                          <span class="field-error text-danger" id="error_city"></span>
                       </div>
                     </div>
                   {% endif %}
@@ -220,6 +237,7 @@
                     <div class="col-lg-8">
                         {% render_field form.foss_language class+="form-control foss_language"  %}
                         {{ form.name.errors }}
+                        <span class="field-error text-danger" id="error_foss_language"></span>
                           <span class="help-block">Select Language of Tutorial Instructions
                           <br>English language will be offered by default in CD-content.
                           <br>In addition, you can choose any other language also.
@@ -233,6 +251,7 @@
                     <div class="col-lg-8">
                         {% render_field form.language_hn class+="form-control language_hn"  %}
                         {{ form.language_hn.errors }}
+                        <span class="field-error text-danger" id="error_language_hn"></span>
                           <span class="help-block">Select Language of Tutorial Instructions
                           <br>English language will be offered by default in CD-content.
                           <br>In addition, you can choose any other language also.
@@ -732,6 +751,190 @@ $('#id_college').change(function() {
     }
   });
 });
+</script>
+
+<script type="text/javascript">
+(function($) {
+  var registrationEnded = {% if registration_ended %}true{% else %}false{% endif %};
+  var eventType = "{{ event_obj.event_type|escapejs }}";
+
+  function setError($field, errorId, msg, show) {
+    if (!$field.length) return true;
+    var $err = $('#' + errorId);
+    var $grp = $field.closest('.form-group');
+    if (msg) {
+      if (show) { $err.text(msg).show(); $grp.addClass('has-error'); }
+      return false;
+    }
+    $err.text('').hide();
+    $grp.removeClass('has-error');
+    return true;
+  }
+
+  function isReadonly($f) {
+    return $f.is('[readonly]') && $.trim($f.val() || '').length > 0;
+  }
+
+  function checkDigits(digits, expected, label, isTyping) {
+    if (!/^\d+$/.test(digits)) return label + ' must contain only digits.';
+    if (digits.length > expected) return label + ' must be exactly ' + expected + ' digits (you entered ' + digits.length + ' digits).';
+    if (digits.length < expected) return isTyping ? null : (label + ' must be exactly ' + expected + ' digits (you entered ' + digits.length + ' digits).');
+    return '';
+  }
+
+  var validators = {
+    name: function(show) {
+      var $f = $('#id_name');
+      if (!$f.length || isReadonly($f)) return setError($f, 'error_name', '', show);
+      var v = $.trim($f.val() || ''), msg = '';
+      if (!v) msg = 'Full Name is required.';
+      else if (v.length < 2) msg = 'Full Name must be at least 2 characters.';
+      else if (v.length > 255) msg = 'Full Name must not exceed 255 characters.';
+      else if (!/[a-zA-Z]/.test(v)) msg = 'Please enter a valid full name.';
+      return setError($f, 'error_name', msg, show);
+    },
+    email: function(show) {
+      var $f = $('#id_email');
+      if (!$f.length || isReadonly($f)) return setError($f, 'error_email', '', show);
+      var v = $.trim($f.val() || ''), msg = '';
+      if (!v) msg = 'Email is required.';
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = 'Please enter a valid email address.';
+      else if ($('#source').val() === 'deet' && $('#demail').val() && $('#demail').val() !== v) {
+        msg = 'This Email Id is not registered with DEET. Please enter the registered email id.';
+      }
+      return setError($f, 'error_email', msg, show);
+    },
+    phone: function(show, isTyping) {
+      var $f = $('#id_phone');
+      if (!$f.length || isReadonly($f)) return setError($f, 'error_phone', '', show);
+      var raw = $f.val() || '', msg = '';
+      if (!raw) {
+        msg = 'Phone number is required.';
+      } else if (/\s/.test(raw)) {
+        msg = 'Phone number must not contain spaces.';
+      } else if (raw.indexOf('+91') === 0) {
+        msg = checkDigits(raw.slice(3), 10, 'Phone number after +91', isTyping);
+        if (msg === null) { setError($f, 'error_phone', '', true); return false; }
+        if (!msg && !/^[6-9]\d{9}$/.test(raw.slice(3))) msg = 'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.';
+      } else if (raw.indexOf('+') === 0) {
+        if (!/^\+\d{7,15}$/.test(raw)) {
+          if (isTyping && /^\+\d{0,6}$/.test(raw)) { setError($f, 'error_phone', '', true); return false; }
+          msg = 'Please enter a valid international phone number (7 to 15 digits after +).';
+        }
+      } else {
+        msg = checkDigits(raw, 10, 'Phone number', isTyping);
+        if (msg === null) { setError($f, 'error_phone', '', true); return false; }
+        if (!msg && !/^[6-9]\d{9}$/.test(raw)) msg = 'Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.';
+      }
+      return setError($f, 'error_phone', msg, isTyping && !msg ? true : show);
+    },
+    apaar: function(show, isTyping) {
+      var $f = $('#id_apaar_id');
+      if (!$f.length) return true;
+      var raw = $.trim($f.val() || ''), msg = '';
+      if (raw) {
+        msg = checkDigits(raw.replace(/[\s-]/g, ''), 12, 'APAAR ID', isTyping);
+        if (msg === null) { setError($f, 'error_apaar_id', '', true); return false; }
+      }
+      return setError($f, 'error_apaar_id', msg, isTyping && !msg ? true : show);
+    },
+    gender: function(show) {
+      var $f = $('#id_gender');
+      if (!$f.length || isReadonly($f)) return setError($f, 'error_gender', '', show);
+      return setError($f, 'error_gender', !$f.val() ? 'Please select a gender.' : '', show);
+    },
+    state: function(show) {
+      var $f = $('#id_state');
+      return setError($f, 'error_state', $f.length && !$f.val() ? 'Please select a state.' : '', show);
+    },
+    city: function(show) {
+      var $f = $('#id_city');
+      return setError($f, 'error_city', $f.length && !$f.val() ? 'Please select a city.' : '', show);
+    },
+    company: function(show) {
+      if (eventType !== 'PDP') return true;
+      var $sel = $('#id_company'), $inp = $('#id_new_company');
+      if (!$sel.length && !$inp.length) return true;
+      var ok = ($sel.val() && $sel.val() !== '0') || $.trim($inp.val() || '').length > 0;
+      if (!ok) {
+        if (show) {
+          $('#error_company').text('Please select a company or enter a new company name.').show();
+          $sel.closest('.form-group').addClass('has-error');
+          $inp.closest('.form-group').addClass('has-error');
+        }
+        return false;
+      }
+      $('#error_company').text('').hide();
+      $sel.closest('.form-group').removeClass('has-error');
+      $inp.closest('.form-group').removeClass('has-error');
+      return true;
+    },
+    college: function(show) {
+      if (eventType === 'CDP' || eventType === 'PDP') return true;
+      var $sel = $('#id_college'), $inp = $('#college_user_details');
+      if (!$sel.length && !$inp.length) return true;
+      var isSel = !$sel.is(':disabled');
+      var ok = isSel ? ($sel.val() && $sel.val() !== 'None') : $.trim($inp.val() || '').length > 0;
+      var $info = $('#college-info'), $grp = $sel.closest('.form-group');
+      if (!ok) {
+        if (show) {
+          $info.text(isSel ? 'Please select your college.' : 'Please enter your college name.').addClass('text-danger').show();
+          $grp.addClass('has-error');
+        }
+        return false;
+      }
+      $info.hide();
+      $grp.removeClass('has-error');
+      return true;
+    }
+  };
+
+  function validateAll(show) {
+    if (registrationEnded) return false;
+    var ok = true;
+    $.each(validators, function(_, fn) {
+      if (!fn(show, false)) ok = false;
+    });
+    return ok;
+  }
+
+  var origCheck = window.checkRegisterButton;
+  window.checkRegisterButton = function() {
+    if (typeof origCheck === 'function') origCheck();
+    if (!registrationEnded && !validateAll(false)) {
+      $('#register_paid, #make_payment').prop('disabled', true);
+    }
+  };
+
+  $(function() {
+    if (registrationEnded) return;
+    $('#id_name').on('input blur', function() { validators.name(true); window.checkRegisterButton(); });
+    $('#id_email').on('input blur', function() { validators.email(true); window.checkRegisterButton(); });
+    $('#id_phone').on('input', function() { validators.phone(true, true); window.checkRegisterButton(); });
+    $('#id_phone').on('blur', function() { validators.phone(true, false); window.checkRegisterButton(); });
+    $('#id_apaar_id').on('input', function() { validators.apaar(true, true); window.checkRegisterButton(); });
+    $('#id_apaar_id').on('blur', function() { validators.apaar(true, false); window.checkRegisterButton(); });
+    $('#id_gender').on('change blur', function() { validators.gender(true); window.checkRegisterButton(); });
+    $('#id_state').on('change blur', function() { validators.state(true); window.checkRegisterButton(); });
+    $('#id_city').on('change blur', function() { validators.city(true); window.checkRegisterButton(); });
+    $('#id_college').on('change blur', function() { validators.college(true); window.checkRegisterButton(); });
+    $('#college_user_details').on('input blur', function() { validators.college(true); window.checkRegisterButton(); });
+    $('#id_company').on('change', function() { validators.company(true); window.checkRegisterButton(); });
+    $('#id_new_company').on('input blur', function() { validators.company(true); window.checkRegisterButton(); });
+
+    window.checkRegisterButton();
+
+    $('#register_form').on('submit', function(e) {
+      if (!validateAll(true)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var $first = $('.form-group.has-error').first();
+        if ($first.length) $('html, body').animate({ scrollTop: $first.offset().top - 20 }, 300);
+        return false;
+      }
+    });
+  });
+})(jQuery);
 </script>
 
 <script type="text/javascript" src="{% static 'cdcontent/js/cdcontent.js' %}"></script>
