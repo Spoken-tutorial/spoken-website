@@ -24,17 +24,17 @@ SEARCH_INDEX_DIR = os.path.join(BASE_DIR, INDEX_PATH)
 # See https://docs.djangoproject.com/en/1.11/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'qoeg0cta8pi$#a7i8t(ufzndy)50e+l465rm7y-k@lvt(s2yae'
+# Set in config.py on each server, never in this file: the repository is public.
+SECRET_KEY = SECRET_KEY
 
+# New passwords use the first one. Other programs read this format too: see the notes of the upgrade before changing the order.
 PASSWORD_HASHERS = (
-    'django.contrib.auth.hashers.UnsaltedMD5PasswordHasher',
+    'cms.hashers.UnsaltedMD5PasswordHasher',
     'django.contrib.auth.hashers.PBKDF2PasswordHasher',
     'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
     'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
     'django.contrib.auth.hashers.BCryptPasswordHasher',
-    'django.contrib.auth.hashers.SHA1PasswordHasher',
     'django.contrib.auth.hashers.MD5PasswordHasher',
-    'django.contrib.auth.hashers.CryptPasswordHasher',
 )
 # email errors and 404
 SERVER_EMAIL = 'error-report@spoken-tutorial.org'
@@ -56,7 +56,6 @@ DEBUG = DEBUG_MODE
 
 COMPRESS_ENABLED = True
 
-TEMPLATE_DEBUG = True
 
 ALLOWED_HOSTS = ['*']
 
@@ -74,7 +73,6 @@ INSTALLED_APPS = [
     'django.contrib.sitemaps',
     'django_extensions',
     'widget_tweaks',
-    'captcha',
     'nicedit',
     'report_builder',
     'compressor',
@@ -126,6 +124,15 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'spoken.wsgi.application'
 
+# Keep the existing integer primary keys.
+DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
+
+# Newer Django is stricter by default. These keep the site working as before:
+X_FRAME_OPTIONS = 'SAMEORIGIN'                                  # Pages shown in frames within the site.
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'      # Embedded YouTube players refuse to play without a referrer.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = None
+SESSION_COOKIE_SAMESITE = CSRF_COOKIE_SAMESITE = False          # The payment page returns people with a POST; they must stay logged in.
+
 # for django.contrib.sites
 SITE_ID = 1
 
@@ -134,14 +141,18 @@ SITE_ID = 1
 
 CONN_MAX_AGE = DB_CONN_MAX_AGE_DEFAULT
 
+# Address of the local database server; empty: the server's usual socket file.
+DB_HOST = globals().get('DB_HOST', '')
+DB_PORT = globals().get('DB_PORT', '')
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
         'NAME': DB,
         'USER': DB_USER,
         'PASSWORD': DB_PASS,
-        'HOST': '',                            # Empty for localhost through domain sockets or '127.0.0.1' for localhost through TCP.
-        'PORT': '',    
+        'HOST': DB_HOST,
+        'PORT': DB_PORT,
         "CONN_MAX_AGE": DB_CONN_MAX_AGE_FREQUENT,
     
     },
@@ -170,8 +181,8 @@ DATABASES = {
         # The following settings are not used with sqlite3:	
         'USER': CDB_USER,	
         'PASSWORD': CDB_PASS,	
-        'HOST': '',                  # Empty for localhost through domain sockets or '127.0.0.1' for localhost through TCP.	
-        'PORT': '',                  # Set to empty string for default.	
+        'HOST': DB_HOST,	
+        'PORT': DB_PORT,	
     },	
     'workshop_info': {	
         'ENGINE': 'django.db.backends.mysql', # Add 'postgresql_psycopg2', 'mysql', 'sqlite3' or 'oracle'.	
@@ -179,8 +190,8 @@ DATABASES = {
         # The following settings are not used with sqlite3:	
         'USER': WDB_USER,	
         'PASSWORD': WDB_PASS,	
-        'HOST': '',                  # Empty for localhost through domain sockets or '127.0.0.1' for localhost through TCP.	
-        'PORT': '',                  # Set to empty string for default.	
+        'HOST': DB_HOST,	
+        'PORT': DB_PORT,	
     },	
     'forums': {	
         'ENGINE': 'django.db.backends.mysql', # Add 'postgresql_psycopg2', 'mysql', 'sqlite3' or 'oracle'.	
@@ -188,8 +199,8 @@ DATABASES = {
         # The following settings are not used with sqlite3:	
         'USER': FDB_USER,	
         'PASSWORD': FDB_PASS,	
-        'HOST': '',                  # Empty for localhost through domain sockets or '127.0.0.1' for localhost through TCP.	
-        'PORT': '',                  # Set to empty string for default.	
+        'HOST': DB_HOST,	
+        'PORT': DB_PORT,	
     },
     'healthdb': {
         'ENGINE': 'django.db.backends.mysql',
@@ -200,7 +211,7 @@ DATABASES = {
         'PORT': HN_PORT,
     },
     'stats': {
-        'ENGINE': 'django.db.backends.mysql',
+        'ENGINE': 'spoken.db_read_copy',       # A read-only copy on another server; also works with its older MariaDB.
         'NAME': STATS_DB,
         'USER': STATS_USER,
         'PASSWORD': STATS_PWD,
@@ -210,6 +221,10 @@ DATABASES = {
     }
         
 }
+
+# A connection that the database server has closed meanwhile (after a restart, for example) is replaced without an error page.
+for _database in DATABASES.values():
+    _database['CONN_HEALTH_CHECKS'] = True
 
 
 # Password validation
@@ -240,7 +255,6 @@ TIME_ZONE = 'Asia/Kolkata'
 
 USE_I18N = True
 
-USE_L10N = True
 
 USE_TZ = True
 
@@ -257,6 +271,12 @@ KEEP_LOGGED_DURATION = 604800
 # Absolute filesystem path to the directory that will hold user-uploaded files.
 # Example: "/var/www/example.com/media/"
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media/') # Absolute path to the media.
+# the first one refuses programs, scripts and web pages, whichever form they are sent to
+FILE_UPLOAD_HANDLERS = [
+    'spoken.uploads.NoPrograms',
+    'django.core.files.uploadhandler.MemoryFileUploadHandler',
+    'django.core.files.uploadhandler.TemporaryFileUploadHandler',
+]
 
 # URL that handles the media served from MEDIA_ROOT. Make sure to use a
 # trailing slash.
@@ -272,6 +292,8 @@ STATIC_URL = '/static/'
 
 COMPRESS_ROOT = STATIC_ROOT
 COMPRESS_URL = STATIC_URL
+COMPRESS_STORAGE = 'spoken.storage.CompressedFiles'     # Old files in static/CACHE can be deleted, see there.
+COMPRESS_REBUILD_TIMEOUT = 3600 * 24
 
 # TEMPLATE_DIRS = (
 #     # Put strings here, like "/home/html/django_templates" or "C:/www/django/templates".
@@ -313,16 +335,6 @@ REPORT_BUILDER_INCLUDE = []
 REPORT_BUILDER_EXCLUDE = ['user']  # Allow all models except User to be accessed
 REPORT_BUILDER_ASYNC_REPORT = False
 
-TEMPLATE_CONTEXT_PROCESSORS = (
-    "django.contrib.auth.context_processors.auth",
-    "django.core.context_processors.debug",
-    "django.core.context_processors.i18n",
-    "django.core.context_processors.media",
-    "django.core.context_processors.static",
-    "django.core.context_processors.tz",
-    "django.contrib.messages.context_processors.messages",
-    "django.core.context_processors.request"
-)
 
 STATICFILES_FINDERS = (
     'django.contrib.staticfiles.finders.FileSystemFinder',
@@ -359,7 +371,7 @@ MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
+    'spoken.middleware.SlashFirst',        # django.middleware.common.CommonMiddleware
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -370,12 +382,13 @@ MIDDLEWARE = [
     'impersonate.middleware.ImpersonateMiddleware'
 ]
 
-CORS_ORIGIN_ALLOW_ALL = True
+CORS_ALLOW_ALL_ORIGINS = True
 
 CACHES = {
     'default': {
-        'BACKEND': 'django.core.cache.backends.memcached.MemcachedCache',
-        'LOCATION': 'localhost:11211',
+        'BACKEND': 'spoken.cache.Memcached',
+        'LOCATION': globals().get('MEMCACHED', '127.0.0.1:11211'),     # not localhost: that is tried as ::1 first and nothing would be cached
+        'KEY_PREFIX': 'dj52',              # The old version of the site cannot read what this one stores, and the other way round.
         'TIMEOUT': 3600 * 24,
     },
     'file_cache': {
@@ -426,6 +439,7 @@ HDFC_POLL_INTERVAL=HDFC_POLL_INTERVAL
 RESPONSE_KEY=RESPONSE_KEY
 DEVELOPER_EMAIL=DEVELOPER_EMAIL
 
+# The files are rotated by logrotate (/etc/logrotate.d/spoken). Python must not do it: many processes write into the same file.
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -444,36 +458,32 @@ LOGGING = {
     "handlers": {
         "django_error_file": {
             'level': 'ERROR',
-            'class': 'logging.handlers.RotatingFileHandler',
+            'class': 'logging.handlers.WatchedFileHandler',
             'filename': ALLOWED_LOGS["django-error"],
-            'maxBytes': 1024 * 1024 * 50,  # 50 MB
-            'backupCount': 10,
             'formatter': 'verbose',
         },
         "cd_download_file": {
             "level": "WARNING",
-            "class": "logging.FileHandler",
+            "class": "logging.handlers.WatchedFileHandler",
             "filename": ALLOWED_LOGS["cdcontent-ilw"],
             "formatter": "simple",
         },
         "training_file": {
             "level": "WARNING",
-            "class": "logging.FileHandler",
+            "class": "logging.handlers.WatchedFileHandler",
             "filename": ALLOWED_LOGS['training'],
             "formatter": "simple",
         },
         "mail_file": {
             "level": "WARNING",
-            "class": "logging.FileHandler",
+            "class": "logging.handlers.WatchedFileHandler",
             "filename": ALLOWED_LOGS['spoken-mails'],
             "formatter": "simple",
         },
         "swayam_file": {
             "level": "INFO",
-            "class": "logging.handlers.RotatingFileHandler",
+            "class": "logging.handlers.WatchedFileHandler",
             "filename": ALLOWED_LOGS['swayam'],
-            "maxBytes": 1024 * 1024 * 20,
-            "backupCount": 5,
             "formatter": "simple",
         },
         "console": {
@@ -483,18 +493,14 @@ LOGGING = {
         },
         "creation_file": {
             "level": "INFO",
-            "class": "logging.handlers.RotatingFileHandler",
+            "class": "logging.handlers.WatchedFileHandler",
             "filename": ALLOWED_LOGS['creation'],
-            "maxBytes": 1024 * 1024 * 20,
-            "backupCount": 5,
             "formatter": "simple",
         },
         'master_batch_file': {
             'level': 'INFO',
-            'class': 'logging.handlers.RotatingFileHandler',
+            'class': 'logging.handlers.WatchedFileHandler',
             'filename': ALLOWED_LOGS['master-batch'],
-            'maxBytes': 1024 * 1024 * 20,
-            'backupCount': 5,
             'formatter': 'verbose',
         },
     },

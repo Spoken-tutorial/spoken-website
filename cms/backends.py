@@ -1,10 +1,12 @@
 # Third Party Stuff
-from builtins import object
+from django.contrib.auth.backends import BaseBackend
 from django.contrib.auth.models import User
 
 
-class EmailOrUsernameModelBackend(object):
-    def authenticate(self, username=None, password=None):
+class EmailOrUsernameModelBackend(BaseBackend):
+    def authenticate(self, request, username=None, password=None):
+        if username is None or password is None:
+            return None
         if '@' in username:
             kwargs = {'email': username}
         else:

@@ -10,6 +10,7 @@ from creation.models import TutorialResource, FossCategory
 from events.models import Testimonials, InductionInterest, MediaTestimonials
 
 from .helpers import get_foss_choice, get_lang_choice
+from .uploads import check_picture, ending
 
 
 class KeywordSearchForm(forms.Form):
@@ -142,6 +143,12 @@ class TestimonialsForm(forms.ModelForm):
     class Meta(object):
         model = Testimonials
         exclude = ['approved_by', 'user']
+
+    def clean_scan_copy(self):
+        scan = self.cleaned_data.get('scan_copy')
+        if scan and ending(scan.name) != 'pdf':
+            check_picture(scan, ('pdf', 'jpg', 'jpeg', 'png'))
+        return scan
 
 
 def file_size(value):

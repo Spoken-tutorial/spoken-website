@@ -10,7 +10,6 @@ class SpokenStaticViewSitemap(sitemaps.Sitemap):
                 'home', 
                 'tutorial-search', 
                 'keyword-search',
-                'nmeict_intro',
                 'series',
                 'what_is_spoken_tutorial',
                 'testimonials',

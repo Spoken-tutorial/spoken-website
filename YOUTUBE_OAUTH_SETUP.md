@@ -97,7 +97,7 @@ This file is required for authentication and **must not be committed to version 
 1. Open the upload page:
 
 ```
-/software-training/add-youtube-video/
+/youtube/add-video/
 ```
 
 2. If not authorized, the page will show:
