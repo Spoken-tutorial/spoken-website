@@ -32,7 +32,7 @@
 	            <div class="form-group">
 		            <label class="col-sm-3 control-label" for= "id_username">Email</label>
 		            <div class="col-sm-9">
-		                <input name="username" id="id_username" type="text" class="form-control" placeholder="Email" required autofocus>
+		                <input name="username" id="id_username" type="text" class="form-control" placeholder="Email" value="{{ email }}" required autofocus>
 		            </div>
 	            </div>
 	            <div class="form-group">
@@ -41,6 +41,14 @@
 		                <input name="password" id="id_username" type="password" class="form-control" placeholder="Password" required>
 		            </div>
 	            </div>
+	            {% if sum %}
+	            <div class="form-group">
+		            <label class="col-sm-3 control-label" for="id_sum">{{ sum }} = ?</label>
+		            <div class="col-sm-9">
+		                <input name="sum" id="id_sum" type="text" inputmode="numeric" autocomplete="off" maxlength="4" class="form-control" placeholder="Answer of the sum" required>
+		            </div>
+	            </div>
+	            {% endif %}
 	            <div class="form-group">
                     <div class="col-sm-offset-3 col-sm-9">
 	                    <input class="btn btn-primary" type="submit" value="Sign In" />

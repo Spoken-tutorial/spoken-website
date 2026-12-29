@@ -1,0 +1,20 @@
+{% extends 'spoken/templates/base.html' %}
+{% block title %}No access to this test{% endblock %}
+{% block heading %}
+        <i class="fa fa-lock"></i> No access to this test <a href="{% url 'events:events_dashboard' %}" class='pull-right'>Dashboard</a>
+{% endblock %}
+{% block content %}
+    <p><strong>With this account you cannot take the attendance of this test, accept it or close it.</strong> You are logged in as <strong>{{ user.username }}</strong>.</p>
+    <p>These people can do it:</p>
+    <ul>
+        <li>the invigilator and the organiser of this test,</li>
+        <li>the other organisers and invigilators of the same college, when their account is approved,</li>
+        <li>the Training Managers of Spoken Tutorial.</li>
+    </ul>
+    <p>If you are conducting this test:</p>
+    <ul>
+        <li>Do you have another account as invigilator or organiser? Please <a href="/accounts/logout/">log out</a> and log in with that account.</li>
+        <li>If not, please ask the organiser of your college. The organiser of the test can open this page, too.</li>
+        <li>If that does not help, please contact the Training Manager of your state: <a href="{{ PROCESS_URL }}/index.php/Software-Training#Contacts_For_Training" target="_blank">Contacts for Training</a>.</li>
+    </ul>
+{% endblock %}

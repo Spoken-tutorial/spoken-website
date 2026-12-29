@@ -116,7 +116,7 @@
     document.addEventListener("DOMContentLoaded", function () {
         let orderId = "{{ data.order_id }}";
         if ("{{ status }}" === "PENDING") {
-            let url  = `{% url 'check_ilw_payment_status' order_id=data.order_id %}`
+            let url  = `{% url 'check_ilw_payment_status' order_id=data.order_id as status_url %}{{ status_url }}`
             fetch(url)
                 .then(response => response.json())
                 .then(data => {
