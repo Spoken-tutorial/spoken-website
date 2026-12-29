@@ -11,7 +11,7 @@ from .helpers import User, check_allow_impersonate
 try:
     from django.urls import reverse
 except ImportError:
-    from django.core.urlresolvers import reverse
+    from django.urls import reverse
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +120,9 @@ class UserAdminImpersonateMixin(object):
         list_display.append('impersonate_user')
         return list_display
 
+    @admin.display(
+        description='Impersonate User'
+    )
     def impersonate_user(self, obj):
         target = ''
         if self.open_new_window:
@@ -129,9 +132,9 @@ class UserAdminImpersonateMixin(object):
             reverse('impersonate-start', args=[obj.id]),
             target,
         )
-    impersonate_user.short_description = 'Impersonate User'
 
 
+@admin.register(ImpersonationLog)
 class ImpersonationLogAdmin(admin.ModelAdmin):
     list_display = (
         '_impersonator',
@@ -160,4 +163,3 @@ class ImpersonationLogAdmin(admin.ModelAdmin):
         return friendly_name(obj.impersonating)
 
 
-admin.site.register(ImpersonationLog, ImpersonationLogAdmin)

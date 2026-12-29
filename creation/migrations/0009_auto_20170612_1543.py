@@ -30,7 +30,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='brochurepage',
             name='brochure',
-            field=models.ForeignKey(related_name='pages', to='creation.BrochureDocument'),
+            field=models.ForeignKey(on_delete=models.CASCADE, related_name='pages', to='creation.BrochureDocument'),
         ),
         migrations.AlterUniqueTogether(
             name='brochurepage',

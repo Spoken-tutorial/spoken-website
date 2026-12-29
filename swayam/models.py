@@ -8,13 +8,11 @@ from creation.models import (
 from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.utils.encoding import python_2_unicode_compatible
 from events.models import AcademicCenter
 from creation.models import FossCategory
 
 
 
-@python_2_unicode_compatible
 class SwayamTracking(models.Model):
     user = models.ForeignKey(
         User,

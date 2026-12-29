@@ -14,6 +14,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='test',
             name='training',
-            field=models.ForeignKey(to='events.TrainingRequest', null=True),
+            field=models.ForeignKey(on_delete=models.CASCADE, to='events.TrainingRequest', null=True),
         ),
     ]

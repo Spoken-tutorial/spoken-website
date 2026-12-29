@@ -4,7 +4,7 @@
 {% block title %}{{ title }} | {% trans 'Spoken Tutorial site admin' %}{% endblock %}
 
 {% block branding %}
-<h1 id="site-name">{% trans 'Spoken Tutorial administration' %}</h1>
+<div id="site-name"><a href="{% url 'admin:index' %}">{% trans 'Spoken Tutorial administration' %}</a></div>
 {% endblock %}
 
 {% block nav-global %}{% endblock %}

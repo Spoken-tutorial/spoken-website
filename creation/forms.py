@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 # Spoken Tutorial Stuff
 from creation.models import *
+from spoken.uploads import TUTORIAL_FILES, ending
 
 
 class FossAvailableForTestForm(forms.ModelForm):
@@ -491,6 +492,8 @@ class ComponentForm(forms.Form):
                 logger.warning("ComponentForm.clean validation failed: content_type '%s' not allowed for comptype '%s'",
                                getattr(component, 'content_type', None), component_type)
                 self._errors["comp"] = self.error_class(["Not a valid file format."])
+            elif ending(component.name) not in TUTORIAL_FILES[component_type]:
+                self._errors["comp"] = self.error_class(["Not a valid file format."])
         else:
             raise forms.ValidationError("Access Denied!")
         return component
@@ -720,7 +723,7 @@ class TutorialMissingComponentForm(forms.Form):
             print((self.cleaned_data))
             if self.cleaned_data['inform_me'] == '1':
                 print((self.cleaned_data['inform_me']))
-                if not self.user.is_authenticated():
+                if not self.user.is_authenticated:
                     if 'email' in self.cleaned_data:
                         if not self.cleaned_data['email']:
                             self._errors['email'] = '<ul class="errorlist"><li>Please fill Email field</li></ul>'
@@ -934,7 +937,7 @@ class UpdateSheetsForm(forms.Form):
         if 'comp' in self.cleaned_data:
             component = self.cleaned_data['comp']
         if component:
-            if not component.content_type in file_types:
+            if not component.content_type in file_types or ending(component.name) != 'pdf':
                 self._errors["comp"] = self.error_class(["Not a valid file format."])
         else:
             self._errors["comp"] = self.error_class(["This field is required."])
@@ -977,6 +980,8 @@ class UpdateAssignmentForm(forms.Form):
             component = self.cleaned_data['comp']
         if not component:
             self._errors["comp"] = self.error_class(["This field is required."])
+        elif ending(component.name) not in TUTORIAL_FILES['assignment']:
+            self._errors["comp"] = self.error_class(["Not a valid file format. Allowed: txt, pdf."])
         return component
 
     def __init__(self, *args, **kwargs):
@@ -1121,6 +1126,8 @@ class UpdateCodefilesForm(forms.Form):
             component = self.cleaned_data['comp']
         if not component:
             self._errors["comp"] = self.error_class(["This field is required."])
+        elif ending(component.name) not in TUTORIAL_FILES['code']:
+            self._errors["comp"] = self.error_class(["Not a valid file format. Allowed: zip."])
         return component
 
     def __init__(self, *args, **kwargs):
@@ -1164,8 +1171,11 @@ class UpdateCommonCompForm(forms.Form):
         component = ''
         if 'comp' in self.cleaned_data:
             component = self.cleaned_data['comp']
+        kind = {'Codefiles': 'code', 'Slides': 'slide'}.get(self.cleaned_data.get('component_type'), 'additional_material')
         if not component:
             self._errors["comp"] = self.error_class(["This field is required."])
+        elif ending(component.name) not in TUTORIAL_FILES[kind]:
+            self._errors["comp"] = self.error_class(["Not a valid file format. Allowed: %s." % ', '.join(TUTORIAL_FILES[kind])])
         return component
 
     def __init__(self, *args, **kwargs):

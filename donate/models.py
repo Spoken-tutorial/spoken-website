@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
 from .helpers import *
+from .fields import Char32UUIDField
 from creation.models import FossCategory, Language, Level
 import uuid
 from datetime import datetime
@@ -37,7 +38,7 @@ class Payee(models.Model):
     city =  models.CharField(max_length=75,null=True)
     gender = models.CharField(choices=GENDER_CHOICES, max_length=6)
     amount = models.DecimalField(max_digits=10,decimal_places=2)
-    key = models.UUIDField(default=uuid.uuid4, editable=False)
+    key = Char32UUIDField(default=uuid.uuid4, editable=False)
     status = models.PositiveIntegerField()
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
@@ -74,8 +75,8 @@ class Payee(models.Model):
 class CdFossLanguages(models.Model):
     payment = models.ForeignKey(Payee, on_delete=models.PROTECT)
     foss = models.ForeignKey(FossCategory, on_delete=models.PROTECT,related_name="payment_foss")
-    lang = models.ForeignKey(Language)
-    level = models.ForeignKey(Level,null=True,blank=True)
+    lang = models.ForeignKey(Language, on_delete=models.CASCADE)
+    level = models.ForeignKey(Level, on_delete=models.CASCADE,null=True,blank=True)
 
 class PaymentTransaction(models.Model):
     paymentdetail = models.ForeignKey(Payee, on_delete=models.PROTECT, related_name="payment_transaction" )

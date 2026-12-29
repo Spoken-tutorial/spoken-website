@@ -14,12 +14,12 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='singletraining',
             name='institution_type',
-            field=models.ForeignKey(to='events.InstituteType', null=True),
+            field=models.ForeignKey(on_delete=models.CASCADE, to='events.InstituteType', null=True),
         ),
         migrations.AddField(
             model_name='singletraining',
             name='state',
-            field=models.ForeignKey(to='events.State', null=True),
+            field=models.ForeignKey(on_delete=models.CASCADE, to='events.State', null=True),
         ),
         migrations.AddField(
             model_name='singletraining',

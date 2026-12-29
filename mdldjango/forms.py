@@ -5,11 +5,9 @@ from builtins import object
 from django import forms
 from django.contrib.auth.models import Group, User
 from django.forms import ModelForm
-from .get_or_create_participant import encript_password
 
 # Spoken Tutorial Stuff
 from events.models import *
-from events.signals import get_or_create_user
 
 
 class OfflineDataForm(forms.Form):
@@ -52,21 +50,11 @@ class RegisterForm(forms.Form):
 
     def clean_email(self):
         email = self.cleaned_data['email'].lower()
-        error = 0
-        try:
-            user = MdlUser.objects.filter(email=email).first()
-            user.id
-            error = 1
-            # check if user exists
-            mdluser, flag, authuser = get_or_create_user(user)
-            if flag:
-            	mdluser.password = encript_password(mdluser.firstname)
-            	mdluser.save()
-            	# send email along with password
-        except Exception as e:
-            return email
-        if error:
+        # The form is open to everybody: it only says that the address is taken. Until now it also made an account on
+        # the site for it and set the password of the Moodle account to the first name of its owner.
+        if MdlUser.objects.filter(email=email).exists():
             raise forms.ValidationError( 'Email: %s already exists' % email )
+        return email
 
     def clean(self):
         password = self.cleaned_data.get('password')

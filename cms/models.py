@@ -3,12 +3,10 @@ from builtins import str
 from builtins import object
 import os
 from datetime import datetime
-import jsonfield
 
 # Third Party Stuff
 from django.contrib.auth.models import User
 from django.db import models
-from django.utils.encoding import python_2_unicode_compatible
 
 # Spoken Tutorial Stuff
 from events.models import City, District, Location, State, AcademicCenter
@@ -42,6 +40,11 @@ class Profile(models.Model):
     class Meta(object):
         app_label = 'cms'
 
+    def opened_by(self, code):
+        """May this code log its owner in? The site makes random codes of 7 or 33 characters; 317 old profiles
+        have '12345' or nothing instead, and everybody could log in to these accounts with it."""
+        return len(self.confirmation_code or '') >= 7 and self.confirmation_code == code
+
 class Page(models.Model):
     title = models.CharField(max_length=255)
     css = models.TextField(default=None, null=True, blank=True)
@@ -54,7 +57,6 @@ class Page(models.Model):
     visible = models.BooleanField()
     created = models.DateTimeField(auto_now_add=True)
 
-@python_2_unicode_compatible
 class Block_Location(models.Model):
     name = models.CharField(max_length=255)
     visible = models.BooleanField()
@@ -110,7 +112,6 @@ class Notification(models.Model):
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now = True)
 
-@python_2_unicode_compatible
 class NewsType(models.Model):
     name = models.CharField(max_length = 50)
     slug = models.CharField(max_length = 50)
@@ -148,7 +149,7 @@ class UserType(models.Model):
     STATUS_CHOICES = ((0,'Inactive'),(1,'Active'))
     user = models.ForeignKey(User, on_delete=models.CASCADE,unique=True)
     subscription = models.DateField(null=True,blank=True)
-    ilw = jsonfield.JSONField(null=True)
+    ilw = models.JSONField(null=True)
     status = models.CharField(choices=STATUS_CHOICES,max_length=25,default=1)
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)

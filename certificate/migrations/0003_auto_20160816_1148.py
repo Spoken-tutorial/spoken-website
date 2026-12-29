@@ -306,7 +306,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='answer',
             name='question',
-            field=models.ForeignKey(to='certificate.Question'),
+            field=models.ForeignKey(on_delete=models.CASCADE, to='certificate.Question'),
             preserve_default=True,
         ),
         migrations.AddField(

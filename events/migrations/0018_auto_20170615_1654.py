@@ -3,7 +3,6 @@
 
 from django.db import models, migrations
 import datetime
-from django.utils.timezone import utc
 
 
 class Migration(migrations.Migration):
@@ -56,13 +55,13 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='stworkshopfeedback',
             name='created',
-            field=models.DateTimeField(default=datetime.datetime(2017, 6, 15, 11, 22, 17, 188664, tzinfo=utc), auto_now_add=True),
+            field=models.DateTimeField(default=datetime.datetime(2017, 6, 15, 11, 22, 17, 188664, tzinfo=datetime.timezone.utc), auto_now_add=True),
             preserve_default=False,
         ),
         migrations.AddField(
             model_name='stworkshopfeedback',
             name='foss',
-            field=models.ForeignKey(default=22, to='creation.FossCategory'),
+            field=models.ForeignKey(on_delete=models.CASCADE, default=22, to='creation.FossCategory'),
             preserve_default=False,
         ),
         migrations.AddField(
@@ -80,7 +79,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='stworkshopfeedback',
             name='workshop_date',
-            field=models.DateField(default=datetime.datetime(2017, 6, 15, 11, 24, 8, 676738, tzinfo=utc)),
+            field=models.DateField(default=datetime.datetime(2017, 6, 15, 11, 24, 8, 676738, tzinfo=datetime.timezone.utc)),
             preserve_default=False,
         ),
     ]

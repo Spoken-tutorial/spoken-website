@@ -28,7 +28,7 @@ def validate_csv_file(csv_file):
         for row in file_data:
             error = dict(line_no=None, fname=None, lname=None, email=None, gender=None,unicode_error=None, extra_errors=None)
             try:
-                ASCIIValidator(regex = r'^[\w .,@+/()\-]+\Z')(row)
+                ASCIIValidator(regex = r'^[\w .,@+/()\-]+\Z')(row.decode('utf-8'))
             except:
                 error.update(dict(line_no="Row: "+str(line+1), unicode_error="You have a invalid character in this row. Only English characters, digits and special characters like '@.-_' are allowed. Please check all the fields in this row."))
                 error_lines.append(error)

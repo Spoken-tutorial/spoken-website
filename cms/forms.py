@@ -4,8 +4,9 @@ from builtins import str
 from builtins import object
 from django import forms
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import RegexValidator
-from django.utils.translation import ugettext_lazy as _
+from django.utils.translation import gettext_lazy as _
 from nicedit.widgets import NicEditWidget
 from ckeditor.widgets import CKEditorWidget
 from validate_email import validate_email
@@ -14,6 +15,7 @@ from django.contrib.auth.validators import ASCIIUsernameValidator
 from cms.models import *
 from events.models import *
 from cms.validators import ASCIIValidator, LastNameValidator
+from spoken.uploads import PICTURES, check_picture, ending
 
 
 
@@ -130,6 +132,8 @@ class ProfileForm(forms.ModelForm):
             ext = os.path.splitext(filename)[1].lower()
             if ext[1:] not in content_types:
                 raise forms.ValidationError("Wrong format:Profile picture should be in \"png/jpg\" format only!")
+            if isinstance(self.cleaned_data['picture'], UploadedFile):
+                check_picture(self.cleaned_data['picture'], content_types)
             return self.cleaned_data['picture']
        return self.cleaned_data.get('picture')
 
@@ -288,6 +292,13 @@ class ChangePasswordForm(forms.Form):
 
 class NewsAdditionaFieldAdmin(forms.ModelForm):
     weight = forms.ChoiceField(choices = ((1, 'A'), (2, 'Z'), (3, 'B')))
+
+    def clean_picture(self):
+        picture = self.cleaned_data.get('picture')
+        if isinstance(picture, UploadedFile) and ending(picture.name) != 'pdf':
+            check_picture(picture, PICTURES + ('pdf',))
+        return picture
+
 '''def clean_picture(self):
         CONTENT_TYPES = ['jpg', 'jpeg', 'png', 'pdf']
         MAX_UPLOAD_SIZE = 1024 * 1024 * 2

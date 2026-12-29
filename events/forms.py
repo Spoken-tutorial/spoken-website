@@ -347,7 +347,7 @@ class TrainingScanCopyForm(forms.Form):
         super(TrainingScanCopyForm, self).clean()
         file_type = ['application/pdf']
         if 'scan_copy' in self.cleaned_data:
-            if not component.content_type in file_type:
+            if not self.cleaned_data['scan_copy'].content_type in file_type:
                 raise forms.ValidationError("You have forgotten about Fred!")
         else:
             raise forms.ValidationError("You have forgotten about Fred!")

@@ -3,7 +3,6 @@
 from builtins import object
 from django.contrib.auth.models import User
 from django.db import models
-from django.utils.encoding import python_2_unicode_compatible
 import uuid
 from datetime import timedelta, date
 
@@ -41,7 +40,6 @@ HONORARIUM_STATUS = (
 import datetime
 
 
-@python_2_unicode_compatible
 class Language(models.Model):
     name = models.CharField(max_length=255, unique=True)
     user = models.ForeignKey(User, on_delete=models.PROTECT )
@@ -56,7 +54,6 @@ class Language(models.Model):
         return self.name
 
 
-@python_2_unicode_compatible
 class FossSuperCategory(models.Model):
     name = models.CharField(max_length=255, unique=True)
     created = models.DateTimeField(auto_now_add=True)
@@ -88,7 +85,6 @@ class Domain(models.Model):
         return self.name
 
 
-@python_2_unicode_compatible
 class FossCategory(models.Model):
     foss = models.CharField(unique=True, max_length=255)
     description = models.TextField()
@@ -132,7 +128,6 @@ class FosscategoryDomain(models.Model):
         unique_together = (('fosscategory', 'domain'),)
 
 
-@python_2_unicode_compatible
 class BrochureDocument(models.Model):
     foss_course = models.ForeignKey(FossCategory, on_delete=models.PROTECT )
     foss_language = models.ForeignKey(Language, on_delete=models.PROTECT )
@@ -157,7 +152,6 @@ class BrochurePage(models.Model):
         unique_together = (('brochure', 'page_no'),)
 
 
-@python_2_unicode_compatible
 class PlaylistInfo(models.Model):
     foss = models.ForeignKey(FossCategory, on_delete=models.PROTECT )
     language = models.ForeignKey(Language, on_delete=models.PROTECT )
@@ -184,7 +178,6 @@ class PlaylistItem(models.Model):
         unique_together = (('playlist', 'item_id'),)
 
 
-@python_2_unicode_compatible
 class Level(models.Model):
     level = models.CharField(max_length=255)
     code = models.CharField(max_length=10)
@@ -196,7 +189,6 @@ class Level(models.Model):
         return self.level
 
 
-@python_2_unicode_compatible
 class TutorialDetail(models.Model):
     foss = models.ForeignKey(FossCategory, on_delete=models.PROTECT )
     tutorial = models.CharField(max_length=255)
@@ -303,7 +295,7 @@ class TutorialResource(models.Model):
 class PaymentHonorarium(models.Model):
     amount = models.DecimalField(default=0, max_digits=7, decimal_places=2)
     code = models.CharField(max_length=20, editable=False)
-    initiated_by = models.ForeignKey(User, related_name="initiator",default=7)
+    initiated_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="initiator",default=7)
     status = models.PositiveSmallIntegerField(default=1, choices=HONORARIUM_STATUS)
     updated = models.DateTimeField(auto_now=True)
 
@@ -323,8 +315,8 @@ class PaymentHonorarium(models.Model):
 
 
 class TutorialPayment(models.Model):
-    user = models.ForeignKey(User, related_name="contributor",)
-    tutorial_resource = models.ForeignKey(TutorialResource)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="contributor",)
+    tutorial_resource = models.ForeignKey(TutorialResource, on_delete=models.CASCADE)
     payment_honorarium = models.ForeignKey('PaymentHonorarium', related_name="tutorials", null=True, blank=True, on_delete=models.SET_NULL)
     user_type = models.PositiveSmallIntegerField(default=3, choices=USER_TYPE)
     seconds = models.PositiveIntegerField(default=0, help_text="Tutorial duration in seconds")
@@ -386,7 +378,7 @@ class ContributorRole(models.Model):
     user = models.ForeignKey(User, on_delete=models.PROTECT )
     language = models.ForeignKey(Language, on_delete=models.PROTECT )
     foss_category = models.ForeignKey(FossCategory, on_delete=models.PROTECT )
-    tutorial_detail = models.ForeignKey(TutorialDetail, null=True)
+    tutorial_detail = models.ForeignKey(TutorialDetail, on_delete=models.CASCADE, null=True)
     status = models.BooleanField()
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
@@ -522,7 +514,7 @@ class QualityReviewerNotification(models.Model):
 class RoleRequest(models.Model):
     user = models.ForeignKey(User, related_name='user', on_delete=models.PROTECT )
     role_type = models.IntegerField(default=0)
-    language = models.ForeignKey(Language, null=True)
+    language = models.ForeignKey(Language, on_delete=models.CASCADE, null=True)
     status = models.PositiveSmallIntegerField(default=0)
     approved_user = models.ForeignKey(
         User, related_name='approved_user', null=True, blank=True, on_delete=models.PROTECT )
@@ -579,7 +571,6 @@ class TutorialMissingComponentReply(models.Model):
     created = models.DateTimeField(auto_now_add=True)
 
 
-@python_2_unicode_compatible
 class OperatingSystem(models.Model):
     name = models.CharField(max_length=255)
 
@@ -587,7 +578,6 @@ class OperatingSystem(models.Model):
         return self.name
 
 
-@python_2_unicode_compatible
 class SuggestTopic(models.Model):
     user = models.ForeignKey(User, on_delete=models.PROTECT )
     topic_title = models.CharField(max_length=255)
@@ -601,7 +591,6 @@ class SuggestTopic(models.Model):
         return self.topic_title
 
 
-@python_2_unicode_compatible
 class SuggestExample(models.Model):
     user = models.ForeignKey(User, on_delete=models.PROTECT )
     topic_title = models.CharField(max_length=255)
@@ -614,7 +603,6 @@ class SuggestExample(models.Model):
         return self.topic_title
 
 
-@python_2_unicode_compatible
 class ContributeTowards(models.Model):
     name = models.CharField(max_length=255)
 
@@ -642,18 +630,18 @@ class Collaborate(models.Model):
 
 
 class ContributorRating(models.Model):
-    user = models.ForeignKey(User)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
     choices = ((0,0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 5))
     rating = models.PositiveIntegerField(choices=choices,default=0)
-    language = models.ForeignKey(Language)
+    language = models.ForeignKey(Language, on_delete=models.CASCADE)
 
     class Meta:
         unique_together = (('user', 'language'),)
 
 
 class TutorialsAvailable(models.Model):
-    tutorial_detail = models.ForeignKey(TutorialDetail)
-    language = models.ForeignKey(Language)
+    tutorial_detail = models.ForeignKey(TutorialDetail, on_delete=models.CASCADE)
+    language = models.ForeignKey(Language, on_delete=models.CASCADE)
 
     class Meta:
         unique_together = (('tutorial_detail', 'language'),)
@@ -661,8 +649,8 @@ class TutorialsAvailable(models.Model):
 
 class LanguageManager(models.Model):
 
-    user = models.ForeignKey(User)
-    language = models.ForeignKey(Language)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    language = models.ForeignKey(Language, on_delete=models.CASCADE)
     status = models.BooleanField(default=0)
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
@@ -686,7 +674,6 @@ class TutorialSummaryCache(models.Model):
         return f"FOSS {self.foss_id}: {self.tutorial_count} tutorials"
 
 
-@python_2_unicode_compatible
 class FossTransferLog(models.Model):
     source_foss = models.ForeignKey(FossCategory, related_name='transfers_as_source', on_delete=models.PROTECT)
     target_foss = models.ForeignKey(FossCategory, related_name='transfers_as_target', on_delete=models.PROTECT)

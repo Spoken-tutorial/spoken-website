@@ -12,7 +12,7 @@ from events.models import Invigilator, Organiser, StudentMaster, Student
 import json
 
 def is_cdcontent_role_allowed(user):
-    if not user or not user.is_authenticated() or not user.pk:
+    if not user or not user.is_authenticated or not user.pk:
         return False
     if user.is_superuser:
         return True
@@ -27,7 +27,7 @@ def is_invigilator_insti_subscribed(user):
         return False
 
 def is_user_insti_subscribed(user):
-    if not user or not user.is_authenticated() or not user.pk:
+    if not user or not user.is_authenticated or not user.pk:
         return False
     if hasattr(user, 'organiser') and is_organiser_insti_subscribed(user):
         return True

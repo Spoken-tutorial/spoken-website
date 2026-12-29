@@ -17,18 +17,22 @@ class SubNavInline(admin.TabularInline):
     model = SubNav
     extra = 0
 
+@admin.register(Nav)
 class NavAdmin(admin.ModelAdmin):
     list_display = ('nav_title', 'permalink', 'position', 'target_new', 'visible', 'created')
     inlines = [SubNavInline]
 
+@admin.register(Block)
 class BlockAdmin(admin.ModelAdmin):
     form = AdminBodyForm
     list_display = ('title', 'block_location', 'position', 'visible', 'created')
 
+@admin.register(Page)
 class PageAdmin(admin.ModelAdmin):
     form = CmsPageForm
     list_display = ('title', 'permalink', 'target_new', 'visible', 'created')
 
+@admin.register(Event)
 class EventAdmin(admin.ModelAdmin):
     form = AdminBodyForm
     exclude = ('user',)
@@ -37,6 +41,7 @@ class EventAdmin(admin.ModelAdmin):
         obj.user = request.user
         obj.save()
 
+@admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
     exclude = ('user',)
     list_display = ('user', 'body', 'start_date', 'expiry_date', 'updated')
@@ -44,6 +49,7 @@ class NotificationAdmin(admin.ModelAdmin):
         obj.user = request.user
         obj.save()
 
+@admin.register(NewsType)
 class NewsTypeAdmin(admin.ModelAdmin):
     #exclude = ('slug',)
     list_display = ('name', 'slug',)
@@ -53,6 +59,7 @@ class NewsTypeAdmin(admin.ModelAdmin):
             obj.slug = slugify(request.POST['name'])
         obj.save()
 
+@admin.register(News)
 class NewsAdmin(admin.ModelAdmin):
     #form = AdminBodyForm
     form = NewsAdditionaFieldAdmin
@@ -74,23 +81,18 @@ class NewsAdmin(admin.ModelAdmin):
         file, ext = os.path.splitext(filename)
         if ext != '.pdf' and ext != '':
             im = Image.open(obj.picture)
-            im.thumbnail(size, Image.ANTIALIAS)
+            im.thumbnail(size, Image.LANCZOS)
             ext = ext[1:]
             mimeType = ext.upper()
             if mimeType == 'JPG':
                 mimeType = 'JPEG'
+            if mimeType == 'JPEG' and im.mode not in ('RGB', 'L', 'CMYK'):
+                im = im.convert('RGB')      # a PNG that is called .jpg
             im.save(settings.MEDIA_ROOT + "news/" + str(obj.id) + "/" + str(obj.id) + "-thumb." + ext, mimeType)
 
+@admin.register(SiteFeedback)
 class SiteFeedbackAdmin(admin.ModelAdmin):
     model = SiteFeedback
     list_display = ('name', 'email', 'message', 'created')           
 
 
-admin.site.register(Block, BlockAdmin)
-admin.site.register(Nav, NavAdmin)
-admin.site.register(Page, PageAdmin)
-admin.site.register(Event, EventAdmin)
-admin.site.register(Notification, NotificationAdmin)
-admin.site.register(NewsType, NewsTypeAdmin)
-admin.site.register(News, NewsAdmin)
-admin.site.register(SiteFeedback, SiteFeedbackAdmin)

@@ -5,6 +5,7 @@ from __future__ import unicode_literals
 from django.conf import settings
 from django.db import migrations, models
 import django.db.models.deletion
+import donate.fields
 import uuid
 
 
@@ -38,7 +39,7 @@ class Migration(migrations.Migration):
                 ('city', models.CharField(max_length=75, null=True)),
                 ('gender', models.CharField(choices=[('', '--- Gender ---'), ('M', 'Male'), ('F', 'Female'), ('O', "Don't wish to disclose")], max_length=6)),
                 ('amount', models.DecimalField(decimal_places=2, max_digits=10)),
-                ('key', models.UUIDField(default=uuid.uuid4, editable=False)),
+                ('key', donate.fields.Char32UUIDField(default=uuid.uuid4, editable=False)),
                 ('status', models.PositiveIntegerField()),
                 ('created', models.DateTimeField(auto_now_add=True)),
                 ('updated', models.DateTimeField(auto_now=True)),

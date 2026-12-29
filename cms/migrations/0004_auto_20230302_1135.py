@@ -5,7 +5,6 @@ from __future__ import unicode_literals
 from django.conf import settings
 from django.db import migrations, models
 import django.db.models.deletion
-import jsonfield.fields
 
 
 class Migration(migrations.Migration):
@@ -18,7 +17,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='usertype',
             name='ilw',
-            field=jsonfield.fields.JSONField(null=True),
+            field=models.JSONField(null=True),
         ),
         migrations.AlterField(
             model_name='usertype',

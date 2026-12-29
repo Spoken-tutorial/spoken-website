@@ -8,6 +8,7 @@ from events.models import *
 from events.helpers import get_academic_years
 from cms.validators import validate_csv_file
 from spoken.config import SUBSCRIPTION_CHOICES
+from spoken.uploads import check_ending
 
 class StudentBatchForm(forms.ModelForm):
   year = forms.ChoiceField(choices = get_academic_years())
@@ -335,6 +336,11 @@ class LatexWorkshopFileUploadForm(forms.ModelForm):
   class Meta(object):
     model = LatexWorkshopFileUpload
     fields = '__all__'
+
+  def clean_file_upload(self):
+    upload = self.cleaned_data['file_upload']
+    check_ending(upload, ('tex', 'pdf', 'txt', 'log', 'aux', 'bib', 'csv', 'zip', 'gz'))
+    return upload
 
 
 class MapCourseWithFossForm(forms.ModelForm):

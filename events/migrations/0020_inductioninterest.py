@@ -38,8 +38,8 @@ class Migration(migrations.Migration):
                 ('do_agree', models.CharField(max_length=50, choices=[(b'', b'-----'), (b'Yes', b'Yes'), (b'No', b'No')])),
                 ('no_objection', models.CharField(max_length=50, choices=[(b'', b'-----'), (b'Yes', b'Yes'), (b'No', b'No')])),
                 ('other_comments', models.CharField(max_length=500)),
-                ('city', models.ForeignKey(to='events.City')),
-                ('state', models.ForeignKey(to='events.State')),
+                ('city', models.ForeignKey(on_delete=models.CASCADE, to='events.City')),
+                ('state', models.ForeignKey(on_delete=models.CASCADE, to='events.State')),
             ],
         ),
     ]

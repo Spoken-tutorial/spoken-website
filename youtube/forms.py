@@ -5,6 +5,7 @@ from django.core.validators import FileExtensionValidator
 
 # Spoken Tutorial Stuff
 from creation.models import *
+from spoken.uploads import check_picture
 
 
 class YoutubeVideoSelectForm(forms.Form):
@@ -158,7 +159,7 @@ class YouTubeUploadForm(forms.Form):
     
     thumbnail = forms.FileField(
         required=False,
-        validators=[FileExtensionValidator(allowed_extensions=['jpg', 'jpeg', 'png'])],
+        validators=[FileExtensionValidator(allowed_extensions=['jpg', 'jpeg', 'png']), check_picture],
         widget=forms.FileInput(attrs={
             'class': 'form-control',
             'accept': 'image/jpeg,image/png'
