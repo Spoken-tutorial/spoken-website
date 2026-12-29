@@ -69,7 +69,7 @@ class Command(BaseCommand):
                 result = email.send(fail_silently=False)
                 sent += 1
                 print((str(user.id),',', str(user.email),',', str(1)))
-            except smtplib.SMTPException:
+            except (smtplib.SMTPException, ValueError): # ValueError: address is not valid
                 print('Error: Unable to send email')
                 notsent += 1
                 print((str(user.id),',', str(user.email),',', str(0)))

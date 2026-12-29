@@ -4,7 +4,6 @@ import hashlib
 
 # Third Party Stuff
 from django.core.mail import EmailMultiAlternatives
-from django.db.models import Q
 
 from .models import MdlUser, MdlQuizGrades
 
@@ -17,11 +16,20 @@ def encript_password(password):
     return password
 
 
+def find_moodle_user(email):
+    """The oldest Moodle account with this e-mail address or user name.
+
+    Two searches: with "email = ... or username = ..." the database uses no index and reads the whole table
+    (5 million accounts, 1 to 3 seconds for every student)."""
+    found = list(MdlUser.objects.filter(email=email)) + list(MdlUser.objects.filter(mnethostid=1, username=email))
+    return min(found, key=lambda user: user.id, default=None)
+
+
 def get_moodle_user(academic_id, firstname, lastname, gender, email):
     username = email
     mdluser = None
     try:
-        mdluser = MdlUser.objects.filter(Q(email=email) | Q(username=email)).first()
+        mdluser = find_moodle_user(email)
         if not mdluser.institution == academic_id:
             mdluser.institution = academic_id
         if not mdluser.firstname == firstname:

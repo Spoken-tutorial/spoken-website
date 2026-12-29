@@ -35,12 +35,15 @@ from training.models import TrainingAttend
 from events.models import Test, TestAttendance
 from mdldjango.helper import get_moodle_user
 from events.helpers import get_fossmdlcourse
-from django.db import close_old_connections
+from django.db import close_old_connections, connections
 # from events.views import update_events_log, update_events_notification
 
 
 
+# Every job starts with connections.close_all(): it must not use database connections inherited from the worker (see cron_worker.py).
+
 def bulk_email(taskid, *args, **kwargs):
+    connections.close_all()
     task = AsyncCronMail.objects.get(pk=taskid)
     if  task.log_file.name == "":
         log_file_name = 'log_email_'+uuid.uuid4().hex+".csv"
@@ -114,6 +117,7 @@ def bulk_email(taskid, *args, **kwargs):
                     job.meta['errors'] = errors
                     job.save_meta()
 
+            connections.close_all()      # a mail to many addresses takes many hours; the database closes connections that are idle for 8 hours
             task.completed_at = timezone.now()
             task.report = "Total: "+ str(sent+errors)+"\n"+ "Sent: "\
                     +str(sent)+"\n"+"Errors: "+ str(errors)
@@ -125,6 +129,7 @@ def async_bulk_email(task, *args, **kwargs):
 
 
 def filter_student_grades(key=None):
+  connections.close_all()
   key_array=key.split(':')
   foss=FossCategory.objects.filter(pk__in=[int(f) for f in key_array[0].split(';')])
   state=State.objects.filter(pk__in=[int(s) if s != '' else None  for s in key_array[1].split(';')])
@@ -175,8 +180,13 @@ def filter_student_grades(key=None):
   return None
 
 
+def topper_job_id(key):
+    """rq job ids may only have letters, numbers, underscores and dashes."""
+    return key.replace(':', '_').replace(';', '-')
+
+
 def async_filter_student_grades(key):
-    TOPPER_QUEUE.enqueue(filter_student_grades, key, job_id=key, job_timeout='72h')
+    TOPPER_QUEUE.enqueue(filter_student_grades, key, job_id=topper_job_id(key), job_timeout='72h')
 
 
 
@@ -190,7 +200,7 @@ def process_test_attendance(test_id, user_id, message, academic_id):
     - Create TestAttendance
     - Sync Moodle users
     """
-    close_old_connections()
+    connections.close_all()
     job = get_current_job()
 
     print(f"\033[92m job ****** {job} \033[0m")
@@ -356,7 +366,7 @@ def process_test_post_save(test_id, user_id, message,academic_id):
     - Event log
     - Notifications
     """
-    close_old_connections()
+    connections.close_all()
     from events.views import (
         update_events_log,
         update_events_notification

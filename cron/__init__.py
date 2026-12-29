@@ -1,9 +1,12 @@
 from redis import Redis
-# Initialize redis client
+
+import config
+
+# Initialize redis client (the address can be changed in config.py)
 REDIS_CLIENT = Redis(
-    host='localhost',
-    port=6379,
-    db=0
+    host=getattr(config, 'REDIS_HOST', '127.0.0.1'),
+    port=getattr(config, 'REDIS_PORT', 6379),
+    db=getattr(config, 'REDIS_DB', 0)
 )
 
 from rq import Retry, Queue

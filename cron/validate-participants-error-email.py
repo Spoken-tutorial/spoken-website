@@ -1,7 +1,6 @@
 
 from builtins import str
 from validate_email import validate_email
-from DNS.Base import TimeoutError
 import os, sys
 import time
 

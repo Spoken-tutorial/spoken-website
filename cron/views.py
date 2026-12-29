@@ -125,6 +125,7 @@ def upload_task(request):
     return JsonResponse({'status':False,'success_url':None})
 
 @csrf_exempt
+@user_passes_test(lambda u: u.is_superuser or u.groups.filter(name__in=('HR', 'HR-Manager')).exists())
 def run_cron_worker(request):
     print('Running cron command.....')
     cron_cmd = getattr(settings, 'RUN_CRON_WORKER', '/bin/sudo /usr/bin/systemctl restart cron_mailer.service')
