@@ -15,11 +15,12 @@ def get_or_create_user(instance, password=None):
 		user = User.objects.create_user(instance.email, instance.email, instance.firstname)
 		flag = 1
 	if user:
-		user.first_name = instance.firstname
-		user.last_name = instance.lastname
-		user.save()
-		if password:
-			user.set_password(password)
+		if flag or not user.first_name:       # a name that is there stays: the registration form is open to everybody
+			user.first_name = instance.firstname
+			user.last_name = instance.lastname
+			if flag and password:       # it was set after saving: the first name stayed the password of the new account
+				user.set_password(password)
+			user.save()
 		try:
 			student_group = Group.objects.get(name = 'Student')
 			user.groups.add(student_group)

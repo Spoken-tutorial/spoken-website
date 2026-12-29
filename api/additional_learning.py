@@ -13,13 +13,9 @@ import numpy as np
 import requests
 import nltk
 from nltk.corpus import stopwords
-import pickle
+from .word_vectors import WordVectors
 
-'''
-  Preloaders
-'''
-with open(settings.BASE_DIR+'/static/spoken/embedding/pickled glove 6b 300d.pkl', 'rb') as f:
-    embedding_glove = pickle.load(f)
+embedding_glove = WordVectors()
 stop_words = list(set(stopwords.words('english')))
 
 def get_links(html_page, url_home):

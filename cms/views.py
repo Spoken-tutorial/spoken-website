@@ -132,7 +132,7 @@ def account_register(request):
 
 def send_registration_confirmation(user):
     try:
-        p = Profile.objects.get(user=user)
+        p = Profile.objects.get(user_id=user.pk)       # the user may not be saved yet
         code = p.confirmation_code
     except Profile.DoesNotExist:
         code = get_confirmation_code()
@@ -241,7 +241,7 @@ def confirm(request, confirmation_code, username):
         user = User.objects.get(username=username)
         profile = Profile.objects.get(user=user)
         #if profile.confirmation_code == confirmation_code and user.date_joined > (timezone.now()-timezone.timedelta(days=1)):
-        if profile.confirmation_code == confirmation_code:
+        if profile.opened_by(confirmation_code):
             user.is_active = True
             user.save()
             user.backend='django.contrib.auth.backends.ModelBackend'
@@ -260,7 +260,7 @@ def account_login(request):
         return HttpResponseRedirect(EDUPYRAMIDS_URL + '/accounts/login/')
     user = request.user
     error_msg = ''
-    if request.user.is_anonymous():
+    if request.user.is_anonymous:
         form = LoginForm()
         context = {
             'form' : form
@@ -353,12 +353,14 @@ def account_profile(request, username):
                 ext = os.path.splitext(filename)[1]
                 if ext != '.pdf' and ext != '':
                     im = Image.open(settings.MEDIA_ROOT + str(form_data.picture))
-                    im.thumbnail(size, Image.ANTIALIAS)
+                    im.thumbnail(size, Image.LANCZOS)
                     ext = ext[1:]
 
                     mimeType = ext.upper()
                     if mimeType == 'JPG':
                         mimeType = 'JPEG'
+                    if mimeType == 'JPEG' and im.mode not in ('RGB', 'L', 'CMYK'):
+                        im = im.convert('RGB')      # a PNG that is called .jpg
                     thumbName = 'user/' + str(user.id)+ '/' + str(user.id) + '-thumb.' + ext
                     im.save(settings.MEDIA_ROOT + thumbName, mimeType)
                     form_data.thumb = thumbName
@@ -388,7 +390,7 @@ def account_view_profile(request, username):
         'profile' : profile,
         'media_url' : settings.MEDIA_URL,
     }
-    if request.user.is_authenticated():
+    if request.user.is_authenticated:
         payee_list = Payee.objects.prefetch_related('cdfosslanguages_set__foss','cdfosslanguages_set__lang').filter(user=request.user)
         context['payee_list'] = payee_list
         
@@ -508,7 +510,7 @@ def change_password(request):
                 user.backend = 'django.contrib.auth.backends.ModelBackend'
                 login(request, user)
 
-    if request.user.is_anonymous():
+    if request.user.is_anonymous:
         return HttpResponseRedirect(EDUPYRAMIDS_URL +'/accounts/login/?next=/accounts/change-password/')
 
     if not profile:

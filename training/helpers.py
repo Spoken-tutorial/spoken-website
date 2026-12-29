@@ -2,11 +2,10 @@ from events.models import *
 from training.models import *
 from donate.models import *
 from datetime import datetime,date
-from certificate.views import _clean_certificate_certificate
+from spoken.latex import make_pdf, tex_escape
 from django.http import HttpResponse
 import os
 from string import Template
-import subprocess
 from django.db.models import Count
 from django.conf import settings
 from spoken.config import EDUPYRAMIDS_CERTIFICATE_DATE
@@ -67,48 +66,24 @@ def is_college_paid(college_id):
     return college_paid
 
 def create_certificate(eventid,pname):
-    response = HttpResponse(content_type='application/pdf')
     event = TrainingEvents.objects.get(id=eventid)
-    try:        
-        file_name = pname
-        template = 'fdp_cert_template/training_certificate_template'
-        download_file_name = "ST_"+event.event_name+'.pdf'
+    try:
         certificate_path = os.path.dirname(os.path.realpath(__file__))+"/certificate/"
-        template_file = open('{0}{1}'.format
-                             (certificate_path, template), 'r')
-        content = Template(template_file.read())
-        template_file.close()
-        foss = format_foss_list(get_course_foss_names(event.course))
+        with open(certificate_path + 'fdp_cert_template/training_certificate_template', 'r') as template_file:
+            content = Template(template_file.read())
         content_tex = content.safe_substitute(
-            name = pname,
-            event_name = event.event_name,
-            college = event.host_college.institution_name,
-            host_college = event.host_college.institution_name,
-            foss = foss,
+            name = tex_escape(pname),
+            event_name = tex_escape(event.event_name),
+            college = tex_escape(event.host_college.institution_name),
+            host_college = tex_escape(event.host_college.institution_name),
+            foss = tex_escape(format_foss_list(get_course_foss_names(event.course))),
             event_start_date = event.event_start_date
             )
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        out = certificate_path
-
-        subprocess.run([
-            'pdflatex',
-            '-interaction=nonstopmode',        # prevents prompts
-            '--output-directory',
-            certificate_path,certificate_path+file_name+'.tex'],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            start_new_session=True
-            )
-        pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-        response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-        response.write(pdf.read())
-        _clean_certificate_certificate(certificate_path, file_name)
-        return response
+        pdf = make_pdf(certificate_path, content_tex)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename="ST_%s.pdf"' % event.event_name.replace('"', '')
+            return response
     except Exception as e:
         print("error is ",e)
 
@@ -155,7 +130,7 @@ def get_transaction_details(request, purpose):
 
     if purpose == 'cdcontent':
         if get_state:
-            paymentdetails=allpaydetails.filter(paymentdetail__state=get_state)
+            paymentdetails=allpaydetails.filter(paymentdetail__state__in=get_state)
         else:
             paymentdetails=allpaydetails.filter(paymentdetail__state__in=state)
         if request.GET.get('user_email'):
@@ -169,7 +144,7 @@ def get_transaction_details(request, purpose):
         # allpaydetails = PaymentTransaction.objects.filter().exclude(paymentdetail__purpose='cdcontent').order_by('-created')
 
         if get_state:
-            academic_centers = AcademicCenter.objects.filter(state__name=get_state)
+            academic_centers = AcademicCenter.objects.filter(state__name__in=get_state)
 
             if academic_center:
                 events = TrainingEvents.objects.filter(host_college = academic_center)

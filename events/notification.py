@@ -14,7 +14,7 @@ def nemail(request):
   
   plaintext = get_template('email-template/email-template.txt')
   htmly     = get_template('email-template/email-template.html')
-  d = Context({ 'username': 'username' })
+  d = { 'username': 'username' }
   text_content = plaintext.render(d)
   html_content = htmly.render(d)
   organisers = Organiser.objects.filter(status=1).exclude(user_id__in=OrganiserNotification.objects.all().values_list('user_id'))

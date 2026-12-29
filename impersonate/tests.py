@@ -28,7 +28,7 @@ import django
 from django.test import TestCase
 from django.http import HttpResponse
 from django.utils import six, timezone
-from django.conf.urls import url, include
+from django.urls import include, path
 from django.contrib.auth import get_user_model
 from django.test.utils import override_settings
 from django.contrib.admin.sites import AdminSite
@@ -45,7 +45,7 @@ from .admin import (
 try:
     from django.urls import reverse
 except ImportError:
-    from django.core.urlresolvers import reverse
+    from django.urls import reverse
 
 try:
     # Python 3
@@ -64,13 +64,13 @@ def test_view(request):
 
 
 urlpatterns = [
-    url(r'^test-view/$',
+    path('test-view/',
         test_view,
         name='impersonate-test'),
-    url(r'^another-view/$',
+    path('another-view/',
         test_view,
         name='another-test-view'),
-    url('^', include('impersonate.urls')),
+    path('', include('impersonate.urls')),
 ]
 
 

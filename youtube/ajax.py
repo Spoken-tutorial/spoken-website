@@ -3,17 +3,24 @@ from builtins import str
 import json
 
 # Third Party Stuff
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 
 # Spoken Tutorial Stuff
 from creation.models import Language, TutorialDetail, TutorialResource, FossCategory
+from creation.views import is_administrator, is_qualityreviewer
 from youtube.core import get_youtube_credential, fetch_playlists
+from youtube.utils import user_can_upload_to_youtube
 
 
+@login_required
 @csrf_exempt
 def ajax_foss_based_language_tutorial(request):
+    if (not is_administrator(request.user)) and (not is_qualityreviewer(request.user)):
+        raise PermissionDenied()
     data = ''
     if request.method == 'POST':
         foss = request.POST.get('foss', '')
@@ -49,6 +56,7 @@ def ajax_foss_based_language_tutorial(request):
     return HttpResponse(json.dumps(data), content_type='application/json')
 
 
+@login_required
 @csrf_exempt
 def get_uploadable_tutorials(request):
     """
@@ -72,6 +80,8 @@ def get_uploadable_tutorials(request):
         ]
     }
     """
+    if not user_can_upload_to_youtube(request.user):
+        raise PermissionDenied()
     tutorials = []
     
     if request.method == 'GET':
@@ -102,8 +112,11 @@ def get_uploadable_tutorials(request):
     return HttpResponse(json.dumps({'tutorials': tutorials}), content_type='application/json')
 
 
+@login_required
 @csrf_exempt
 def get_playlists(request):
+    if not user_can_upload_to_youtube(request.user):
+        raise PermissionDenied()
     # Fetch playlists from authenticated YouTube channel
     playlists = []
     

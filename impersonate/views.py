@@ -18,6 +18,7 @@ from impersonate.forms import *
 logger = logging.getLogger(__name__)
 MASQUERADE_REDIRECT_URL = getattr(settings, 'MASQUERADE_REDIRECT_URL', '/')
 
+@allowed_user_required      # it shows names and e-mail addresses of all accounts
 def impersonate_home(request):
     rows = None
     if request.method == 'POST':
@@ -63,7 +64,7 @@ def impersonate(request, uid):
     print("User :",check_allow_for_user(request, new_user))
     if check_allow_for_user(request, new_user):
         request.session['_impersonate'] = new_user.pk
-        prev_path = request.META.get('HTTP_REFERER')
+        prev_path = request.headers.get('referer')
         print("prev_path :",prev_path)
         if prev_path:
             request.session['_impersonate_prev_path'] = \

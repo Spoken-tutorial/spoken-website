@@ -2,6 +2,7 @@ import datetime as dt
 import json
 import os
 import re
+from decimal import Decimal, InvalidOperation
 from urllib.parse import quote, unquote_plus
 from urllib.request import urlopen
 from random import randint, sample
@@ -20,7 +21,7 @@ from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonRespons
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.csrf import csrf_exempt
 from django.template.context_processors import csrf
-from django.core.urlresolvers import reverse
+from django.urls import reverse
 
 # Spoken Tutorial Stuff
 from cms.forms import *
@@ -37,7 +38,7 @@ from .filters import NewsStateFilter, MediaTestimonialsFossFilter
 from .forms import *
 from .search import search_for_results
 
-import pymongo
+from spoken.mongo import user_log
 from uuid import getnode as get_mac
 import socket
 
@@ -588,6 +589,8 @@ def testimonials_new_media(request, testimonial_type):
 
 def admin_testimonials_media_edit(request, rid):
     user = request.user
+    if not user.has_perm('events.add_testimonials') and not user.has_perm('events.change_testimonials'):
+        raise PermissionDenied()
     context = {}
     testimonial = get_object_or_404(MediaTestimonials, pk=rid)
     if request.method == 'POST':
@@ -836,6 +839,7 @@ def news_view(request, cslug, slug):
         raise Http404('You are not allowed to view this page')
 
 
+@login_required
 def create_subtitle_files(request, overwrite=True):
     rows = TutorialResource.objects.filter(Q(status=1) | Q(status=2))
     for row in rows:
@@ -876,7 +880,7 @@ def sitemap(request):
 
 
 def robots_txt(request):
-    with open('robots.txt', 'r') as f:
+    with open(os.path.join(settings.BASE_DIR, 'robots.txt'), 'r') as f:
         content = f.read()
     return HttpResponse(content, content_type="text/plain")
 
@@ -893,6 +897,7 @@ def download_log(request, name):
     )
     return response
 
+@login_required
 def add_user(request):
     username = None
     password = None
@@ -964,11 +969,8 @@ def expression_of_intrest_new(request):
 
 @csrf_exempt
 def saveVideoData(request):
-    myclient =  pymongo.MongoClient(
-        "mongodb://"+MONGO_USER+':'+MONGO_PASS+'@'+MONGO_HOST+':'+MONGO_PORT+\
-        '/?authSource='+MONGO_DB)
-    mydb = myclient[MONGO_DB]
-    if request.user.is_authenticated():
+    if request.user.is_authenticated:
+        mydb = user_log()
         d = request.POST
         name = request.user.username
         if not name:
@@ -1194,7 +1196,7 @@ def swayam(request):
         is_logged_in = False
         user = None
         if hasattr(request, 'user') and request.user:
-            is_logged_in = request.user.is_authenticated() if callable(request.user.is_authenticated) else bool(request.user.is_authenticated)
+            is_logged_in = request.user.is_authenticated if callable(request.user.is_authenticated) else bool(request.user.is_authenticated)
             if is_logged_in:
                 user = request.user
 

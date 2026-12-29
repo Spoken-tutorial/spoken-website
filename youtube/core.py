@@ -7,10 +7,10 @@ import os
 # Third Party Stuff
 import googleapiclient.discovery
 import httplib2
-import oauth2client
-from apiclient.http import MediaFileUpload
+import oauth2client.client
+import oauth2client.file
+from googleapiclient.http import MediaFileUpload
 from django.conf import settings
-from oauth2client.contrib import xsrfutil
 
 # Spoken Tutorial Stuff
 from youtube.models import *
@@ -31,7 +31,6 @@ def to_utf8(s):
 def get_flow(redirect_uri=None):
     flow = oauth2client.client.flow_from_clientsecrets(client_secrets_file, scope=youtube_scope_urls)
     flow.redirect_uri = redirect_uri or settings.YOUTUBE_REDIRECT_URL
-    flow.params['state'] = xsrfutil.generate_token(settings.SECRET_KEY, 0)
     return flow
 
 
@@ -53,9 +52,10 @@ def get_youtube_credential():
     return None
 
 
-def get_auth_url(redirect_uri=None):
+def get_auth_url(redirect_uri=None, state=None):
+    """Google sends "state" back to /youtube/oauth2callback/, which only accepts the value of its own session."""
     flow = get_flow(redirect_uri)
-    return flow.step1_get_authorize_url()
+    return flow.step1_get_authorize_url(state=state)
 
 
 def store_youtube_credential(code, redirect_uri=None):

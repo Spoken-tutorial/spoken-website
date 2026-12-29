@@ -22,10 +22,11 @@ except ImportError:
 
 import subprocess
 import re
+from decimal import Decimal
 
 class MLStripper(HTMLParser):
     def __init__(self):
-        self.reset()
+        super().__init__()
         self.fed = []
     def handle_data(self, d):
         self.fed.append(d)
@@ -38,35 +39,14 @@ def strip_tags(html):
     return str(s.get_data())
 
 def readUrl(url):
-    # print "Reading :", url
+    # the same way as in cron/auto-subtitles.py
     b = getNewBrowser()
-    b.open(url, timeout = 30.0)
-    return BeautifulSoup(b.response())
+    r = b.get(url, timeout = 30.0)
+    return BeautifulSoup(r.text, 'html.parser')
 
 def getNewBrowser():
-    # create browser instance
-    b = mechanize.Browser()
-    # create a cookiejar for cookies
-    jar = http.cookiejar.LWPCookieJar()
-    b.set_cookiejar(jar)
-    # prevent mechanize from simulating a 403 disallow
-    try:
-        b.set_handle_robots(False)
-        # handle some other stuff
-        b.set_handle_equiv(True)
-        b.set_handle_redirect(True)
-        b.set_handle_referer(True)
-        # follows refresh 0 but not hangs on refresh >0
-        b.set_handle_refresh(mechanize._http.HTTPRefreshProcessor(), max_time=1)
-    except:
-        pass
-
-    # want debugging messages?
-    #b.set_debug_http(True)
-    #b.set_debug_redirects(True)
-    #b.set_debug_responses(True)
-    # User-Agent
-    b.addheaders = [('User-agent', 'Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/31.0')]
+    b = mechanize.Browser(user_agent = 'Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/31.0')
+    b.set_cookiejar(http.cookiejar.LWPCookieJar())
     return b
 
 def generate_subtitle(srt_url, srt_file_path):
@@ -122,9 +102,8 @@ def generate_subtitle(srt_url, srt_file_path):
                     srt_data += previous_time + ' --> ' + str((datetime.datetime.strptime(\
                         previous_time, "%H:%M:%S") + datetime.timedelta(seconds = 5)).time()) + '\n'
                 srt_data += previous_script_data
-            file_head = open(srt_file_path,"w")
-            file_head.write(srt_data.encode("utf-8"))
-            file_head.close()
+            with open(srt_file_path, "w", encoding="utf-8") as file_head:
+                file_head.write(srt_data)
            #print srt_data
            
     except Exception as e:
@@ -164,9 +143,9 @@ def get_formatted_script(script):
     if script.string:
         return script.text.strip('\n').strip() + '\n\n'
     else:
-        return strip_tags(str(script.renderContents())\
+        return strip_tags(script.decode_contents()\
         .replace('&amp;', '&').replace('&quot;', '"')\
-        .replace('&gt;', '>').replace('&lt;', '<')).decode('utf-8').strip('\n').strip() + '\n\n'
+        .replace('&gt;', '>').replace('&lt;', '<')).strip('\n').strip() + '\n\n'
 
 def rreplace(s, old, new, occurrence):
     li = s.rsplit(old, occurrence)
@@ -179,7 +158,7 @@ def get_duration_info(path):
     try:
         process = subprocess.Popen(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-y', '-i', path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         stdout, stderr = process.communicate()
-        duration_m = re.search(r"Duration:\s{1}(?P<hours>\d+?):(?P<minutes>\d+?):(?P<seconds>\d+\.\d+?)", stdout, re.DOTALL).groupdict()
+        duration_m = re.search(r"Duration:\s{1}(?P<hours>\d+?):(?P<minutes>\d+?):(?P<seconds>\d+\.\d+?)", stdout.decode('utf-8', 'replace'), re.DOTALL).groupdict()
 
         seconds = Decimal(duration_m['seconds'])
         tmp_seconds = str(int(seconds))

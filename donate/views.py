@@ -17,7 +17,7 @@ from django import forms
 from django.views.decorators.csrf import csrf_protect, csrf_exempt
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import CreateView, DetailView
-from certificate.views import _clean_certificate_certificate
+from spoken.latex import make_pdf, tex_escape
 from django.urls import reverse_lazy
 from cdcontent.forms import CDContentForm
 from cdcontent.views import internal_computation,is_organizer_paid
@@ -29,7 +29,7 @@ from events import display
 import requests
 import json
 from string import Template
-import subprocess
+import re
 import os
 from events.models import AcademicKey
 import random
@@ -243,7 +243,6 @@ def controller(request, purpose):
     # return render(request, 'payment_status.html', data)
 
 
-@csrf_exempt
 def calculate_expiry():
     return datetime.now() + timedelta(days = EXPIRY_DAYS)
 
@@ -371,7 +370,7 @@ def validate(request):
     email = request.POST.get("email")
     user = User.objects.get(email=email)
     profile = Profile.objects.get(user=user)
-    if profile.confirmation_code == user_pass:
+    if profile.opened_by(user_pass):
         user.is_active = True
         user.save()
         user.backend = 'django.contrib.auth.backends.ModelBackend'
@@ -383,53 +382,20 @@ def validate(request):
 
 def receipt(request):
     response = HttpResponse(content_type='application/pdf')
-    file_name = request.POST.get("name").split(" ")[0]
-    
+    name = request.POST.get("name") or ''
+    file_name = re.sub(r'[^A-Za-z0-9_.-]', '', name.split(" ")[0]) or 'receipt'
     try:
-        download_file_name = None
-        template = 'receipt_template'
-        download_file_name = "ST_" + file_name + '.pdf'
         certificate_path = os.path.dirname(os.path.realpath(__file__))+"/receipt/"
-        template_file = open('{0}{1}'.format
-                             (certificate_path, template), 'r')
-        content = Template(template_file.read())
-        template_file.close()
-
+        with open(certificate_path + 'receipt_template', 'r') as template_file:
+            content = Template(template_file.read())
+        fields = ("name", "amount", "reqId", "transId", "refNo", "provId", "status", "msg", "expiry", "email")
         content_tex = content.safe_substitute(
             image_dir = certificate_path+"images/",
-            name = request.POST.get("name"),
-            amount = request.POST.get("amount"),
-            reqId = request.POST.get("reqId"),
-            transId = request.POST.get("transId"),
-            refNo = request.POST.get("refNo"),
-            provId = request.POST.get("provId"),
-            status = request.POST.get("status"),
-            msg = request.POST.get("msg"),
-            expiry = request.POST.get("expiry"),
-            email = request.POST.get("email"))
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        out = certificate_path
-        command = 'user_receipt'
-        process = subprocess.Popen('make -C {0} {1} file_name={2}'.format(certificate_path, command, file_name),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, shell=True)
-        
-        err = process.communicate()[1]
-        if process.returncode == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response['Content-Disposition'] = 'attachment; \
-                        filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            clean_process = subprocess.Popen('make -C {0} clean file_name={1}'.format(
-                certificate_path, file_name), 
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                shell=True)
+            **{field: tex_escape(request.POST.get(field)) for field in fields})
+        pdf = make_pdf(certificate_path, content_tex)
+        if pdf:
+            response['Content-Disposition'] = 'attachment; filename="ST_%s.pdf"' % file_name
+            response.write(pdf)
             return response
     except Exception as e:
         print("error is ",e)

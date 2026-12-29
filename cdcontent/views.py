@@ -447,7 +447,7 @@ def home(request):
     # Role based access for cd content download
     # commented this code to prevent the unauthorized access message and ensuring the page opens
     # allowed_roles = getattr(spoken_config, 'CD_CONTENT_ALLOWED_ROLES', [])
-    # if not (request.user.is_authenticated() and (
+    # if not (request.user.is_authenticated and (
     #     request.user.is_superuser or
     #     request.user.groups.filter(name__in=allowed_roles).exists()
     # )):
@@ -479,7 +479,7 @@ def home(request):
         'states': states,
         'payment_form': PayeeForm(user=request.user),
     }
-    if request.user.is_authenticated():
+    if request.user.is_authenticated:
         payee_list = Payee.objects.prefetch_related(
             'cdfosslanguages_set__foss','cdfosslanguages_set__lang',
             'payment_transaction').filter(user=request.user)
@@ -660,7 +660,7 @@ def get_user_type(request):
     # 'UR':'UnRegistered User',
     # 'RNP':'Registered but not Paid User',
     # 'RP':'Registered and Paid User'
-    if request.user.is_authenticated():
+    if request.user.is_authenticated:
         if is_cdcontent_role_allowed(request.user) or is_user_insti_subscribed(request.user):
             return classification['registered_paid']
         return classification['registered_not_paid']
@@ -686,6 +686,6 @@ def check_user_details(request, filesize):
 
 # return '1' if organizer belongs to paid college with valid expiry date, else '0'
 def is_organizer_paid(request):
-    if request.user.is_authenticated() and hasattr(request.user, 'organiser') and is_organiser_insti_subscribed(request.user):
+    if request.user.is_authenticated and hasattr(request.user, 'organiser') and is_organiser_insti_subscribed(request.user):
         return '1'
     return '0'

@@ -76,7 +76,8 @@ from reportlab.platypus import Paragraph
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.lib.enums import TA_CENTER
-from PyPDF2 import PdfFileWriter, PdfFileReader
+from pypdf import PdfWriter, PdfReader
+from events.certificates import add_text, read_pdf
 from django.template.context_processors import csrf
 
 from cron.tasks import (
@@ -285,6 +286,23 @@ def is_invigilator(user):
     if user.groups.filter(name='Invigilator').count() == 1 and user.invigilator and user.invigilator.status == 1:
         return True
 
+def is_training_staff(user):
+    """Training Managers, Event Managers and administrators."""
+    return bool(user.is_superuser or is_resource_person(user) or is_event_manager(user) or is_administrator(user))
+
+def may_run_test(user, test):
+    """Who may take the attendance of a test and close it: the invigilator and the organiser of the test, the other active
+    organisers and invigilators of its college, and the staff. A login alone is not enough: participants marked themselves
+    as present and closed their own tests."""
+    if is_training_staff(user) or Test.objects.filter(Q(invigilator__user=user) | Q(organiser__user=user), pk=test.pk).exists():
+        return True
+    return (Invigilator.objects.filter(user=user, academic=test.academic_id, status=1).exists() or
+            Organiser.objects.filter(user=user, academic=test.academic_id, status=1).exists())
+
+def test_refused(request):
+    """Says who can do it and whom to ask, for teachers with a wrong or unfinished account."""
+    return render(request, 'events/templates/test/no_access.html', status=403)
+
 def is_school_training_manager(user):
     return user.groups.filter(name="School Training Manager").exists()
 
@@ -364,6 +382,7 @@ def add_participant(request, cid, category ):
                 messages.success(request, "User has added in the attendance list")
                 print((wa.id, " => Inserted"))
 
+@login_required
 def fix_date_for_first_training(request):
     organisers = Organiser.objects.exclude(id__in = Training.objects.values_list('organiser_id').distinct(), status=1).filter(Q(created__startswith=datetime.date.today() - datetime.timedelta(days=15)) | Q(created__startswith=datetime.date.today() - datetime.timedelta(days=30)))
     if organisers:
@@ -415,6 +434,7 @@ def fix_date_for_first_training(request):
 #    return HttpResponse("Done!")
 
 # only for workshop, pilot, live workshop
+@login_required
 def close_predated_ongoing_workshop(request):
     predated_ongoing_workshop = Training.objects.filter(status = 3, training_type__gte = 0, tdate__lt = datetime.date.today() - datetime.timedelta(days = 2))
     if predated_ongoing_workshop:
@@ -439,6 +459,7 @@ def close_predated_ongoing_workshop(request):
     return HttpResponse("Done!")
 
 # Mark as complelete when invigilator forgot to close the Test
+@login_required
 def close_predated_ongoing_test(request):
     predated_ongoing_test = Test.objects.filter(status = 3, tdate__lt = datetime.date.today())
     if predated_ongoing_test:
@@ -500,7 +521,7 @@ def get_academic_code(state):
 def old_training_attendance(request):
     user = request.user
     context = {}
-    if not (user.is_authenticated() and (is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
     collectionSet = Training.objects.exclude(id__in=TrainingAttendance.objects.all().values_list('training_id').distinct()).filter(status=4, academic__in = AcademicCenter.objects.filter(state__in = State.objects.filter(resourceperson__user_id=user, resourceperson__status=1)))
     if not collectionSet:
@@ -533,6 +554,7 @@ def old_training_attendance(request):
     context.update(csrf(request))
     return render(request, 'events/templates/training/old-index.html', context)
 
+@login_required
 def old_training_attendance_upload(request, wid):
     user = request.user
     form = OfflineDataForm()
@@ -668,7 +690,7 @@ def delete_events_notification(request, notif_type, notif_id):
         messages.warning(request, 'Selected notification is already deleted (or) You do not have permission to delete it.')
     if notif_rec:
         notif_rec.delete()
-    return HttpResponseRedirect(request.META['HTTP_REFERER'])
+    return HttpResponseRedirect(request.headers['referer'])
 
 @login_required
 def clear_events_notification(request, notif_type):
@@ -684,7 +706,7 @@ def clear_events_notification(request, notif_type):
         print(e)
         messages.warning(request, 'Something went wrong, contact site administrator.')
 
-    return HttpResponseRedirect(request.META['HTTP_REFERER'])
+    return HttpResponseRedirect(request.headers['referer'])
 
 @login_required
 def new_ac(request):
@@ -692,7 +714,7 @@ def new_ac(request):
         if any code missing in between first assign that code then continue the serial
     """
     user = request.user
-    if not (user.is_authenticated() and (is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     if request.method == 'POST':
@@ -723,7 +745,7 @@ def new_ac(request):
 def edit_ac(request, rid = None):
     """ Edit academic center """
     user = request.user
-    if not (user.is_authenticated() and (is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     if request.method == 'POST':
@@ -803,7 +825,7 @@ def edit_ac(request, rid = None):
 def ac(request):
     """ Academic index page """
     user = request.user
-    if not (user.is_authenticated() and (is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     context = {}
@@ -844,7 +866,7 @@ def has_profile_data(request, user):
         if not profile:
             return HttpResponseRedirect("/accounts/profile/"+user.username+"/")
 
-        for field in profile._meta.get_all_field_names():
+        for field in [f.name for f in profile._meta.get_fields()]:
             if not getattr(profile, field, None):
                 return HttpResponseRedirect("/accounts/profile/"+user.username+"/")
 
@@ -853,7 +875,7 @@ def has_profile_data(request, user):
 def accountexecutive_request(request, username):
     """ request to bacome a new accountexecutive """
     user = request.user
-    if not user.is_authenticated():
+    if not user.is_authenticated:
         raise PermissionDenied()
 
     if username == request.user.username:
@@ -905,7 +927,7 @@ def accountexecutive_request(request, username):
 def accountexecutive_view(request, username):
     """ view accountexecutive details """
     user = request.user
-    if not (user.is_authenticated() and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     context = {}
@@ -924,7 +946,7 @@ def accountexecutive_edit(request, username):
     """ view accountexecutive details """
     #todo: confirm event_manager and resource_center can edit accountexecutive details
     user = request.user
-    if not (user.is_authenticated() and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     user = User.objects.get(username=username)
@@ -952,7 +974,7 @@ def accountexecutive_edit(request, username):
 def organiser_request(request, username):
     """ request to bacome a new organiser """
     user = request.user
-    if not user.is_authenticated():
+    if not user.is_authenticated:
         raise PermissionDenied()
 
     if username == request.user.username:
@@ -1006,7 +1028,7 @@ def organiser_request(request, username):
 def organiser_view(request, username):
     """ view organiser details """
     user = request.user
-    if not (user.is_authenticated() and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     context = {}
@@ -1025,7 +1047,7 @@ def organiser_edit(request, username):
     """ view organiser details """
     #todo: confirm event_manager and resource_center can edit organiser details
     user = request.user
-    if not (user.is_authenticated() and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     user = User.objects.get(username=username)
@@ -1053,7 +1075,7 @@ def rp_organiser(request, status, code, userid):
     """ Resource person: active organiser """
     user = request.user
     organiser_in_rp_state = Organiser.objects.filter(user_id=userid, academic__in=AcademicCenter.objects.filter(state__in=State.objects.filter(resourceperson__user_id=user, resourceperson__status=1)))
-    if not (user.is_authenticated() and organiser_in_rp_state and ( is_event_manager(user) or is_resource_person(user) or (status == 'active' or status == 'block'))):
+    if not (user.is_authenticated and organiser_in_rp_state and ( is_event_manager(user) or is_resource_person(user) or (status == 'active' or status == 'block'))):
         raise PermissionDenied('You are not allowed to view this page ')
 
     try:
@@ -1077,7 +1099,7 @@ def rp_organiser(request, status, code, userid):
 def invigilator_request(request, username):
     """ Request to bacome a invigilator """
     user = request.user
-    if not user.is_authenticated():
+    if not user.is_authenticated:
         raise PermissionDenied()
 
     if username == user.username:
@@ -1131,7 +1153,7 @@ def invigilator_request(request, username):
 def invigilator_view(request, username):
     """ Invigilator view page """
     user = request.user
-    if not (user.is_authenticated() and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     context = {}
@@ -1149,7 +1171,7 @@ def invigilator_view(request, username):
 def invigilator_edit(request, username):
     """ Invigilator edit page """
     user = request.user
-    if not (user.is_authenticated() and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (username == request.user.username or is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
 
     user = User.objects.get(username=username)
@@ -1176,7 +1198,7 @@ def rp_invigilator(request, status, code, userid):
     """ Resource person: active invigilator """
     user = request.user
     invigilator_in_rp_state = Invigilator.objects.filter(user_id=userid, academic__in=AcademicCenter.objects.filter(state__in=State.objects.filter(resourceperson__user_id=user, resourceperson__status=1)))
-    if not (user.is_authenticated() and invigilator_in_rp_state and ( is_event_manager(user) or is_resource_person(user) or (status == 'active' or status == 'block'))):
+    if not (user.is_authenticated and invigilator_in_rp_state and ( is_event_manager(user) or is_resource_person(user) or (status == 'active' or status == 'block'))):
         raise PermissionDenied('You are not allowed to view this page')
 
     try:
@@ -1201,7 +1223,7 @@ def rp_accountexecutive(request, status, code, userid):
     """ Resource person: active accountexecutive """
     user = request.user
     accountexecutive_in_rp_state = Accountexecutive.objects.filter(user_id=userid, academic__in=AcademicCenter.objects.filter(state__in=State.objects.filter(resourceperson__user_id=user, resourceperson__status=1)))
-    if not (user.is_authenticated() and accountexecutive_in_rp_state and ( is_event_manager(user) or is_resource_person(user) or (status == 'active' or status == 'block'))):
+    if not (user.is_authenticated and accountexecutive_in_rp_state and ( is_event_manager(user) or is_resource_person(user) or (status == 'active' or status == 'block'))):
         raise PermissionDenied('You are not allowed to view this page')
 
     try:
@@ -1227,7 +1249,7 @@ def training_request(request, role, rid = None):
     ''' Training request by organiser '''
     user = request.user
     context = {}
-    if not (user.is_authenticated() and ( is_organiser(user) or is_resource_person(user) or is_event_manager(user))):
+    if not (user.is_authenticated and ( is_organiser(user) or is_resource_person(user) or is_event_manager(user))):
         raise PermissionDenied()
     form = None
     if request.method == 'POST':
@@ -1409,7 +1431,7 @@ def training_clone(request, role, rid = None):
     context = {}
     participant = None
     csv_file_error = 0
-    if not (user.is_authenticated() and ( is_organiser(user) or is_resource_person(user) or is_event_manager(user))):
+    if not (user.is_authenticated and ( is_organiser(user) or is_resource_person(user) or is_event_manager(user))):
         raise PermissionDenied()
 
     if not rid and request.method=="POST" and 'clone-training' in request.POST:
@@ -1474,7 +1496,7 @@ def training_clone(request, role, rid = None):
 def training_list(request, role, status):
     """ Organiser index page """
     user = request.user
-    if not (user.is_authenticated() and ( is_organiser(user) or is_resource_person(user) or is_event_manager(user))):
+    if not (user.is_authenticated and ( is_organiser(user) or is_resource_person(user) or is_event_manager(user))):
         raise PermissionDenied()
 
     status_dict = {'pending': 0, 'approved' : 2, 'completed' : 4, 'rejected' : 5, 'reschedule' : 2, 'ongoing': 2, 'predated' : ''}
@@ -1550,7 +1572,7 @@ def training_list(request, role, status):
 def training_approvel(request, role, rid):
     """ Resource person: confirm or reject training """
     user = request.user
-    if not (user.is_authenticated() and (is_resource_person(user) or (is_organiser(user) and request.GET['status'] == 'completed'))):
+    if not (user.is_authenticated and (is_resource_person(user) or (is_organiser(user) and request.GET['status'] == 'completed'))):
         raise PermissionDenied()
     try:
         w = Training.objects.get(pk=rid)
@@ -1606,7 +1628,7 @@ def training_approvel(request, role, rid):
 @login_required
 def training_permission(request):
     user = request.user
-    if not (user.is_authenticated() and (is_resource_person(user) or is_event_manager(user))):
+    if not (user.is_authenticated and (is_resource_person(user) or is_event_manager(user))):
         raise PermissionDenied()
 
     permissions = Permission.objects.select_related().all()
@@ -1639,7 +1661,7 @@ def training_permission(request):
 @login_required
 def training_completion(request, rid):
     user = request.user
-    if not (user.is_authenticated() and is_organiser(user)):
+    if not (user.is_authenticated and is_organiser(user)):
         raise PermissionDenied()
 
     context = {}
@@ -1668,7 +1690,7 @@ def training_completion(request, rid):
 def view_training_completion(request, rid):
     user = request.user
     context = {}
-    if not (user.is_authenticated() and is_resource_person(user)):
+    if not (user.is_authenticated and is_resource_person(user)):
         raise PermissionDenied()
     try:
         context['training'] = Training.objects.get(pk = rid)
@@ -1695,7 +1717,7 @@ def training_attendance(request, wid):
     onlinetest_user = ''
     psform = ParticipantSearchForm()
     sform = TrainingScanCopyForm()
-    if not (user.is_authenticated() and (is_organiser(user))):
+    if not (user.is_authenticated and (is_organiser(user))):
         raise PermissionDenied()
     try:
         training = Training.objects.get(pk = wid)
@@ -1803,10 +1825,11 @@ def training_attendance(request, wid):
     return render(request, 'events/templates/training/attendance.html', context)
 
 
+@login_required
 def training_participant(request, wid=None):
     user = request.user
     training = None
-    if user.is_authenticated():
+    if user.is_authenticated:
         if not ((is_resource_person(user) or is_event_manager(user) or is_organiser(user))):
             raise PermissionDenied()
     can_download_certificate = 0
@@ -1834,6 +1857,7 @@ def custom_strftime(format, t):
     return t.strftime(format)
 
 
+@login_required
 def training_participant_ceritificate(request, wid, participant_id):
     #response = HttpResponse(content_type='application/pdf')
     #response['Content-Disposition'] = 'attachment; filename="somefilename.pdf"'
@@ -1918,13 +1942,11 @@ def training_participant_ceritificate(request, wid, participant_id):
     imgDoc.save()
 
     # Use PyPDF to merge the image-PDF into the template
-    page = PdfFileReader(file(settings.MEDIA_ROOT +"Blank-Certificate.pdf","rb")).getPage(0)
-    overlay = PdfFileReader(StringIO(imgTemp.getvalue())).getPage(0)
-    page.mergePage(overlay)
+    page = read_pdf(settings.MEDIA_ROOT +"Blank-Certificate.pdf").pages[0]
 
     #Save the result
-    output = PdfFileWriter()
-    output.addPage(page)
+    output = PdfWriter()
+    add_text(output, page, imgTemp)
 
     #stream to browser
     outputStream = response
@@ -1940,7 +1962,7 @@ def test_request(request, role, rid = None):
     ''' Test request by organiser '''
 
     user = request.user
-    if not (user.is_authenticated() and ( is_organiser(user) or is_resource_person(user) or is_event_manager(user))):
+    if not (user.is_authenticated and ( is_organiser(user) or is_resource_person(user) or is_event_manager(user))):
         raise PermissionDenied()
     context = {}
     form = TestForm(user = user)
@@ -2057,7 +2079,7 @@ def test_request(request, role, rid = None):
 def test_list(request, role, status):
     """ Organiser test index page """
     user = request.user
-    if not (user.is_authenticated() and ( is_organiser(user) or is_invigilator(user) or is_resource_person(user) or is_event_manager(user))):
+    if not (user.is_authenticated and ( is_organiser(user) or is_invigilator(user) or is_resource_person(user) or is_event_manager(user))):
         raise PermissionDenied()
 
     status_dict = {'pending': 0, 'waitingforinvigilator': 1, 'approved' : 2, 'ongoing': 3, 'completed' : 4, 'rejected' : 5, 'reschedule' : 2, 'predated' : ''}
@@ -2148,6 +2170,9 @@ def test_approvel(request, role, rid):
     logrole = 0
     try:
         t = Test.objects.get(pk=rid)
+        # accepting and rejecting a request is the decision of the Training Manager, the rest belongs to the invigilator
+        if not (is_training_staff(user) if request.GET['status'] in ('accept', 'reject') else may_run_test(user, t)):
+            return test_refused(request)
         if request.GET['status'] == 'accept':
             print("!!!!!!!!")
             status = 1
@@ -2185,7 +2210,7 @@ def test_approvel(request, role, rid):
         raise PermissionDenied()
 
     #if status = 2:
-    #    if not (user.is_authenticated() and w.academic.state in State.objects.filter(resourceperson__user_id=user, resourceperson__status=1) and ( is_event_manager(user) or is_resource_person(user))):
+    #    if not (user.is_authenticated and w.academic.state in State.objects.filter(resourceperson__user_id=user, resourceperson__status=1) and ( is_event_manager(user) or is_resource_person(user))):
     #        raise PermissionDenied('You are not allowed to view this page')
     if status == 1:
         t.appoved_by_id = user.id
@@ -2195,7 +2220,7 @@ def test_approvel(request, role, rid):
         testatten = TestAttendance.objects.filter(test_id=t.id, status__gt=2)
         if  not testatten:
             messages.error(request, "Students are processing the test. Check the status for each students!")
-            return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
+            return HttpResponseRedirect(request.headers.get('referer'))
         t.participant_count = TestAttendance.objects.filter(test_id=t.id, status__gte=2).count()
 
     t.status = status
@@ -2208,7 +2233,7 @@ def test_approvel(request, role, rid):
     messages.success(request, alert)
     if request.GET['status'] == 'completed':
         return HttpResponseRedirect('/software-training/test/'+role+'/completed/')
-    return HttpResponseRedirect(request.META.get('HTTP_REFERER'))
+    return HttpResponseRedirect(request.headers.get('referer'))
 
 @login_required
 def test_attendance(request, tid):
@@ -2221,6 +2246,8 @@ def test_attendance(request, tid):
         test = Test.objects.get(pk=tid)
         if test.status == 4 or test.status == 1:
             return HttpResponseRedirect('/software-training/test/' + str(test.id) + '/participant/')
+        if not may_run_test(user, test):
+            return test_refused(request)
 
         test.status = 3
         test.save()
@@ -2618,13 +2645,11 @@ def test_participant_ceritificate(request, wid, participant_id):
 
     # Use PyPDF to merge the image-PDF into the template
     template_path = get_test_certificate(ta)
-    page = PdfFileReader(open(template_path,"rb")).getPage(0)  
-    overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
-    page.mergePage(overlay)
+    page = read_pdf(template_path).pages[0]  
 
     #Save the result
-    output = PdfFileWriter()
-    output.addPage(page)
+    output = PdfWriter()
+    add_text(output, page, imgTemp)
 
     #stream to browser
     outputStream = response
@@ -2646,7 +2671,7 @@ def test_participant_ceritificate_all(request, testid):
 
     response['Content-Disposition'] = 'attachment; filename='+filename+'.pdf'
 
-    output = PdfFileWriter()
+    output = PdfWriter()
 
     for ta in testattendances: 
         try:
@@ -2738,12 +2763,10 @@ def test_participant_ceritificate_all(request, testid):
         
         imgDoc.save()
         template_path = get_test_certificate(ta)
-        page = PdfFileReader(open(template_path,"rb")).getPage(0)
-        overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
-        page.mergePage(overlay)
+        page = read_pdf(template_path).pages[0]
 
         #Save the result
-        output.addPage(page)
+        add_text(output, page, imgTemp)
 
     #stream to browser
     outputStream = response
@@ -2753,32 +2776,10 @@ def test_participant_ceritificate_all(request, testid):
     return response
 
 
-@csrf_exempt
 def training_subscribe(request, events, eventid = None, mdluser_id = None):
-    try:
-        mdluser = MdlUser.objects.get(id = mdluser_id)
-        if events == 'test':
-            try:
-                TestAttendance.objects.create(test_id=eventid, mdluser_id = mdluser_id, mdluser_firstname = mdluser.firstname, mdluser_lastname = mdluser.lastname)
-            except Exception as e:
-                print(e)
-                pass
-            messages.success(request, "You have sucessfully subscribe to the "+events+"")
-            return HttpResponseRedirect('/participant/index/#Upcoming-Test')
-        elif events == 'training':
-            try:
-                TrainingAttendance.objects.create(training_id=eventid, mdluser_id = mdluser_id)
-            except Exception as e:
-                print(e)
-                pass
-            messages.success(request, "You have sucessfully subscribe to the "+events+"")
-            return HttpResponseRedirect('/participant/index/#Upcoming-Training')
-        else:
-            raise PermissionDenied()
-    except:
-        raise PermissionDenied()
-
-    return HttpResponseRedirect('/participant/index/')
+    """Switched off: without a login it put anybody into any test or training. No page offers it any more; the address is
+    still needed, because the links in mdluser_index.html are only commented out."""
+    raise PermissionDenied()
 
 @login_required
 def organiser_invigilator_index(request, role, status):
@@ -2787,7 +2788,7 @@ def organiser_invigilator_index(request, role, status):
     active = status
     user = request.user
     context = {}
-    if not (user.is_authenticated() and (is_event_manager(user) or is_resource_person(user))):
+    if not (user.is_authenticated and (is_event_manager(user) or is_resource_person(user))):
         raise PermissionDenied()
     if status == 'active':
         status = 1
@@ -2911,6 +2912,7 @@ def update_events_notification(user_id, role, category, category_id, status, aca
     except Exception as e:
         print(("Error in Events Notification => ", e))
 
+@login_required
 def training_participant_feedback(request, training_id, participant_id):
     try:
         tf = TrainingFeedback.objects.get(training_id = training_id, mdluser_id = participant_id)
@@ -2956,6 +2958,7 @@ def training_participant_language_feedback(request, training_id, user_id):
     context['form'] = form
     return render(request, 'events/templates/training/language_feedback.html', context)
 
+@login_required
 def live_training(request, training_id=None):
 
     context = {}
@@ -3001,6 +3004,7 @@ def training_participant_livefeedback(request, training_id):
     }
     return render(request, 'events/templates/training/lfeedback.html', context)
 
+@login_required
 def training_participant_viewlivefeedback(request, training_id, feedback_id):
     tf = None
     try:
@@ -3345,7 +3349,11 @@ def ajax_check_foss(request):
     return JsonResponse(data)
 
 @csrf_exempt
+@login_required
 def activate_academics(request):
+    # the link is on the dashboards of the Resource Person and of the Event Manager
+    if not (request.user.is_superuser or is_resource_person(request.user) or is_event_manager(request.user) or is_administrator(request.user)):
+        raise PermissionDenied()
     context = {}
     collection = None
     header = {
@@ -3472,7 +3480,6 @@ def key_verification(serial):
 @csrf_exempt
 def verify_test_certificate(request):
     context = {}
-    ci = RequestContext(request)
     if request.method == 'POST':
         serial_no = request.POST.get('serial_no').strip()
         context = key_verification(serial_no)
@@ -3496,7 +3503,7 @@ def check_email_already_organiser(userid):
 def handover(request):
     user = request.user
     context = {}
-    if not (user.is_authenticated() and (is_event_manager(user))):
+    if not (user.is_authenticated and (is_event_manager(user))):
         raise PermissionDenied()
     # ci = RequestContext(request)
     if request.method == 'POST':
@@ -3542,7 +3549,11 @@ def handover(request):
 
     return render(request, 'handover.html', context)
 
+@login_required
 def reset_student_pwd(request):
+    # the link is on the dashboard of the School Training Manager
+    if not (request.user.is_superuser or is_school_training_manager(request.user) or is_administrator(request.user)):
+        raise PermissionDenied()
     context = {}
     template = 'events/templates/reset_student_password.html'
     form = StudentPasswordResetForm()

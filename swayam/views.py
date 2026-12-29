@@ -843,7 +843,7 @@ def sso_callback(request):
 # Endpoint for saving swayam learner video progress
 @csrf_exempt
 def save_progress(request):
-    is_auth = request.user.is_authenticated() if callable(request.user.is_authenticated) else request.user.is_authenticated
+    is_auth = request.user.is_authenticated if callable(request.user.is_authenticated) else request.user.is_authenticated
     if not is_auth:
         return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
     if not is_swayam_user(request.user):
@@ -884,7 +884,7 @@ def save_progress(request):
 @login_required
 def swayam_page_views(request):
     user = request.user
-    is_auth = user.is_authenticated() if callable(user.is_authenticated) else bool(user.is_authenticated)
+    is_auth = user.is_authenticated if callable(user.is_authenticated) else bool(user.is_authenticated)
     if not (is_auth and (is_resource_person(user) or user.is_staff or user.is_superuser)):
         raise PermissionDenied()
 

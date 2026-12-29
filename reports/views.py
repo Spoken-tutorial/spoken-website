@@ -8,6 +8,7 @@ import datetime as dt
 from django.conf import settings
 from django.db.models import ForeignKey
 from django.apps import apps
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.template.defaultfilters import slugify
@@ -20,10 +21,9 @@ from training.views import *
 
 def get_fk_model(model, fieldname):
     '''returns None if not foreignkey, otherswise the relevant model'''
-    field_object, model, direct, m2m = model._meta.get_field_by_name(fieldname)
-    print((field_object, model, direct, m2m))
-    if not m2m and direct and isinstance(field_object, ForeignKey):
-        return field_object.rel.to
+    field_object = model._meta.get_field(fieldname)
+    if isinstance(field_object, ForeignKey):
+        return field_object.related_model
     return None
 
 
@@ -69,7 +69,8 @@ def export(qs, fields=None):
         for field in headers:
             if field in headers:
                 val = None
-                field_object, model, direct, m2m = obj._meta.get_field_by_name(field)
+                field_object = obj._meta.get_field(field)
+                direct, m2m = not field_object.auto_created or field_object.concrete, field_object.many_to_many
                 if m2m:
                     val = get_m2m_model_value(obj, field)
                 elif not m2m and direct and isinstance(field_object, ForeignKey):
@@ -89,8 +90,8 @@ def export_csv(request, model_name="None", app_label="None", queryset=None, fiel
     Put the following line in your urls.py BEFORE your admin include
     (r'^admin/(?P<app_label>[\d\w]+)/(?P<model_name>[\d\w]+)/csv/', 'util.csv_view.admin_list_export'),
     """
-    # if not request.user.is_staff:
-    #    return HttpResponseForbidden()
+    if not request.user.is_superuser:      # any table with all its columns, also accounts and passwords. nginx refuses these addresses, too
+        raise PermissionDenied()
     if not queryset:
         model = apps.get_model(app_label, model_name)
         queryset = model.objects.all()
@@ -128,6 +129,8 @@ def export_csv(request, model_name="None", app_label="None", queryset=None, fiel
 
 
 def report_filter(request, model_name="None", app_label="None", queryset=None, fields=None, list_display=True):
+    if not request.user.is_superuser:      # any table with all its columns, also accounts and passwords. nginx refuses these addresses, too
+        raise PermissionDenied()
     model = apps.get_model(app_label, model_name)
     fields = get_all_field_names(model)
     if request.POST:

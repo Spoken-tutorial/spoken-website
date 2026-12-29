@@ -36,7 +36,6 @@ from events.filters import ViewEventFilter, PaymentTransFilter, TrEventFilter
 from cms.sortable import *
 from cms.views import create_profile, send_registration_confirmation, get_confirmation_code
 from cms.models import Profile
-from certificate.views import _clean_certificate_certificate
 from events.certificates import get_aspect_height
 from django.http import HttpResponse
 from django.template import RequestContext
@@ -56,7 +55,8 @@ from reportlab.platypus import Paragraph
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.lib.enums import TA_CENTER
-from PyPDF2 import PdfFileWriter, PdfFileReader
+from pypdf import PdfWriter, PdfReader
+from events.certificates import add_text, read_pdf
 from io import BytesIO
 from django.conf import settings
 from donate.models import *
@@ -252,7 +252,7 @@ class ILWEventListView(ListView):
 
 	def dispatch(self, *args, **kwargs):
 		user = self.request.user
-		if not user.is_authenticated():
+		if not user.is_authenticated:
 			raise PermissionDenied()
 
 		if is_organiser(user):
@@ -311,9 +311,9 @@ def register_user(request):
 	context['email'] = None
 	context['callbackurl'] = None
 	
-	if request.user.is_authenticated():
+	if request.user.is_authenticated:
 		user = request.user
-		profile, created = Profile.objects.get_or_create(user=user)
+		profile, created = Profile.objects.get_or_create(user=user, defaults={'confirmation_code': get_confirmation_code()})
 		form.fields["name"].initial = user.get_full_name()
 		form.fields["email"].initial = getattr(user, 'email')
 		form.fields['email'].widget.attrs['readonly'] = True
@@ -331,7 +331,7 @@ def register_user(request):
 		request.session['utm_source'] = request.GET.get('utm_source')
 		request.session['utm_medium'] = request.GET.get('utm_medium')
 		request.session['utm_campaign'] = request.GET.get('utm_campaign')
-		request.session['httpreferrer'] = request.META.get('HTTP_REFERER')
+		request.session['httpreferrer'] = request.headers.get('referer')
 		source = request.GET.get('source', None)
 		foss = request.GET.get('foss', None)
 		event_id = request.GET.get('event_id', None)
@@ -395,7 +395,7 @@ def register_user(request):
 				context['callbackurl'] = callbackurl
 		else:
 			if event_id and event_register and 'DEET' not in event_register.event_name.upper():
-				if request.user.is_authenticated():
+				if request.user.is_authenticated:
 					profile = Profile.objects.filter(user=request.user).first()
 					student = Student.objects.filter(user=request.user).first()
 					form.fields["name"].initial = request.user.get_full_name()
@@ -524,7 +524,7 @@ def reg_success(request, user_type):
 			form_data.utm_source = request.session.get('utm_source') or request.GET.get('utm_source') or request.POST.get('utm_source')
 			form_data.utm_medium = request.session.get('utm_medium') or request.GET.get('utm_medium') or request.POST.get('utm_medium')
 			form_data.utm_campaign = request.session.get('utm_campaign') or request.GET.get('utm_campaign') or request.POST.get('utm_campaign')
-			form_data.httpreferrer = request.session.get('httpreferrer') or request.META.get('HTTP_REFERER')
+			form_data.httpreferrer = request.session.get('httpreferrer') or request.headers.get('referer')
 
 			if source == 'deet':
 				form_data.source = source
@@ -660,7 +660,7 @@ def listevents(request, role, status):
 	today=date.today()
 	context = {}
 	user = request.user
-	if not (user.is_authenticated() and (is_resource_person(user) or is_administrator(user))):
+	if not (user.is_authenticated and (is_resource_person(user) or is_administrator(user))):
 		raise PermissionDenied()
 
 	if (not role ) or (not status):
@@ -761,7 +761,7 @@ def listevents(request, role, status):
 def close_event(request, pk):
 	context = {}
 	user = request.user
-	if not (user.is_authenticated() and is_resource_person(user)):
+	if not (user.is_authenticated and is_resource_person(user)):
 		raise PermissionDenied()
 	
 	event = TrainingEvents.objects.get(id=pk)
@@ -777,7 +777,7 @@ def close_event(request, pk):
 def approve_event_registration(request, pk):
 	context = {}
 	user = request.user
-	if not (user.is_authenticated() and is_resource_person(user)):
+	if not (user.is_authenticated and is_resource_person(user)):
 		raise PermissionDenied()
 	
 	event = TrainingEvents.objects.get(id=pk)
@@ -1253,13 +1253,11 @@ class FDPTrainingCertificate(object):
     imgDoc.save()
     # Use PyPDF to merge the image-PDF into the template
     template_path = get_ilw_certificate(event, 'training')
-    page = PdfFileReader(open(template_path,"rb")).getPage(0)
-    overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
-    page.mergePage(overlay)
+    page = read_pdf(template_path).pages[0]
 
     #Save the result
-    output = PdfFileWriter()
-    output.addPage(page)
+    output = PdfWriter()
+    add_text(output, page, imgTemp)
 
     #stream to browser
     outputStream = response
@@ -1299,7 +1297,7 @@ class BatchTrainingCertificateView(FDPTrainingCertificate, View):
 
         participants = Participant.objects.filter(event=event)
 
-        output = PdfFileWriter()
+        output = PdfWriter()
         response = HttpResponse(content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename=Event_{event.id}_Training_Certificates.pdf'
 
@@ -1332,15 +1330,14 @@ class BatchTrainingCertificateView(FDPTrainingCertificate, View):
                 pdf_canvas.save()
 
                 template_path = get_ilw_certificate(event, 'training')
-                page = PdfFileReader(open(template_path, "rb")).getPage(0)
-                page.mergePage(PdfFileReader(BytesIO(canvas_buffer.getvalue())).getPage(0))
+                page = read_pdf(template_path).pages[0]
 
-                output.addPage(page)
+                add_text(output, page, canvas_buffer)
                 page_count += 1
 
         if page_count == 0:
             messages.error(request, "No eligible participants found for training certificates.")
-            return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+            return HttpResponseRedirect(request.headers.get('referer', '/'))
 
         output.write(response)
         return response
@@ -1540,7 +1537,7 @@ def transaction_csv(request, purpose):
 def reopen_event(request, eventid):
 	context = {}
 	user = request.user
-	if not (user.is_authenticated() and is_resource_person(user)):
+	if not (user.is_authenticated and is_resource_person(user)):
 		raise PermissionDenied()
 	
 	event = TrainingEvents.objects.get(id=eventid)
@@ -1564,7 +1561,7 @@ class EventParticipantsListView(ListView):
 		
 		if self.event.is_swayam:
 			user = self.request.user
-			if not user.is_authenticated():
+			if not user.is_authenticated:
 				raise PermissionDenied()
 			
 			if is_organiser(user):
@@ -1668,7 +1665,7 @@ class EventParticipantsListView(ListView):
 
 @csrf_exempt
 def ajax_refresh_payment_status(request):
-	if not (request.user.is_authenticated() and (is_resource_person(request.user) or is_administrator(request.user))):
+	if not (request.user.is_authenticated and (is_resource_person(request.user) or is_administrator(request.user))):
 		return JsonResponse({'status': 'error', 'message': 'Permission Denied'}, status=403)
 
 	participant_id = request.POST.get('participant_id')
@@ -1927,13 +1924,11 @@ class ILWTestCertificate(object):
     imgDoc.save()
     # Use PyPDF to merge the image-PDF into the template
     template_path = get_ilw_certificate(event, 'test')
-    page = PdfFileReader(open(template_path,"rb")).getPage(0)
-    overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
-    page.mergePage(overlay)
+    page = read_pdf(template_path).pages[0]
 
     #Save the result
-    output = PdfFileWriter()
-    output.addPage(page)
+    output = PdfWriter()
+    add_text(output, page, imgTemp)
 
     #stream to browser
     outputStream = response
@@ -1988,7 +1983,7 @@ class BatchTestCertificateView(ILWTestCertificate, View):
         for ts in all_test_statuses:
             sync_and_check_test_status(ts)
 
-        output = PdfFileWriter()
+        output = PdfWriter()
         response = HttpResponse(content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename=Event_{event.id}_Test_Certificates.pdf'
 
@@ -2078,15 +2073,14 @@ class BatchTestCertificateView(ILWTestCertificate, View):
             pdf_canvas.save()
 
             template_path = get_ilw_certificate(event, 'test')
-            page = PdfFileReader(open(template_path, "rb")).getPage(0)
-            page.mergePage(PdfFileReader(BytesIO(canvas_buffer.getvalue())).getPage(0))
+            page = read_pdf(template_path).pages[0]
 
-            output.addPage(page)
+            add_text(output, page, canvas_buffer)
             page_count += 1
 
         if page_count == 0:
             messages.error(request, "No eligible participants found for test certificates.")
-            return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+            return HttpResponseRedirect(request.headers.get('referer', '/'))
 
         output.write(response)
         return response
@@ -2115,7 +2109,6 @@ def ilwtestkey_verification(serial):
 @csrf_exempt
 def verify_ilwtest_certificate(request):
     context = {}
-    ci = RequestContext(request)
     if request.method == 'POST':
         serial_no = request.POST.get('serial_no').strip()
         context = ilwtestkey_verification(serial_no)

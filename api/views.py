@@ -8,7 +8,7 @@ from creation.models import TutorialResource,\
              FossCategory, TutorialCommonContent, TutorialDuration
 from api.serializers import VideoSerializer, CategorySerializer, FossSerializer, LanguageSerializer, RelianceJioSerializer,\
         RelianceJioVideoSerializer, RelianceJioCategorySerializer, RelianceJioLanguageSerializer, TutorialDetailSerializer
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db.models import Count, F, Q, Prefetch
 import json
 import re
@@ -28,7 +28,7 @@ from forums.models import Question
 from rest_framework.decorators import api_view
 from collections import OrderedDict
 from creation.models import ContributorRole, DomainReviewerRole, QualityReviewerRole
-import pymongo
+from spoken.mongo import user_log
 from django.contrib.auth.models import User
 from config import FOSS_FOR_ANALYTICS, MONGO_PORT, MONGO_USER, MONGO_PASS,\
  MONGO_HOST, MONGO_DB
@@ -110,7 +110,8 @@ def get_fosslist(request):
             tot_hour = 0
             tot_mins = 0
             tot_secs = 0
-            tutorials = TutorialDuration.objects.filter(tutorial__foss=foss)
+            tutorials = TutorialDuration.objects.filter(
+                tresource__tutorial_detail__foss=foss, tresource__language__name='English')     # each tutorial once
             for tutorial in tutorials:
                 #print("tutorial :",tutorial.tutorial.foss,tutorial.tutorial,tutorial.duration)
                 if len(tutorial.duration)>6:
@@ -350,11 +351,11 @@ def get_tutorial_detail(request, fid, lid, tid):
 
 @api_view(['GET'])
 def get_users_progress(request):
+    # reads the log of every user (e-mail addresses, takes very long): not for the public
+    if not (request.user.is_superuser or request.user.groups.filter(name='Administrator').exists()):
+        raise PermissionDenied
     context = {}
-    myclient =  pymongo.MongoClient(
-        "mongodb://"+MONGO_USER+':'+MONGO_PASS+'@'+MONGO_HOST+':'+MONGO_PORT+\
-        '/?authSource='+MONGO_DB)
-    mydb = myclient[MONGO_DB]
+    mydb = user_log()
     userlogs = mydb.list_collections()
     for collection in userlogs:
         x = mydb[collection['name']].find({})
@@ -397,7 +398,7 @@ def get_top_tuts_foss(request):
     for foss in foss:
         top_foss.append([foss.foss,TutorialResource.objects.filter(
             tutorial_detail__foss__foss=foss).aggregate(
-            total_hit=Sum('hit_count'))['total_hit']])
+            total_hit=Sum('hit_count'))['total_hit'] or 0])
     top_foss.sort(key = lambda x : x[1],reverse= True)
     context['top_foss'] = list(top_foss)
     top_tutorials =  TutorialResource.objects.filter(

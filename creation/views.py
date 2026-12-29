@@ -34,9 +34,9 @@ from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.http import HttpResponse, HttpResponseRedirect, Http404
 from django.views.decorators.csrf import csrf_exempt,csrf_protect
 from django.template.context_processors import csrf
-from django.shortcuts import render,redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.db.models import Count, F, Q
-from django.core.urlresolvers import reverse
+from django.urls import reverse
 from django.db import IntegrityError, transaction
 import shutil
 
@@ -46,6 +46,7 @@ from creation.forms import *
 from creation.models import *
 from creation.subtitles import *
 from creation.helpers import DOCS
+from spoken.latex import make_pdf, tex_escape
 
 from . import services
 from django.utils import timezone
@@ -55,7 +56,7 @@ from django.db.models import Count, Min, Max, Q, Sum, F
 from django.contrib.auth.models import User
 import itertools
 from django.utils.html import format_html
-from django.core.urlresolvers import reverse
+from django.urls import reverse
 
 logger = logging.getLogger(__name__)
 
@@ -312,9 +313,17 @@ def creation_add_role(request, role_type,languages):
 
     return HttpResponseRedirect('/creation/')
 
+def may_decide_role_request(user, recid):
+    """Administrators decide about every request for a role, language managers about contributors for their own language."""
+    if user.is_superuser or is_administrator(user):
+        return True
+    languages = LanguageManager.objects.filter(user=user, status=STATUS_DICT['active']).values('language_id')
+    return RoleRequest.objects.filter(pk=recid, language_id__in=languages,
+        role_type__in=(ROLES_DICT['contributor'], ROLES_DICT['external-contributor'])).exists()
+
 @login_required
 def creation_accept_role_request(request, recid, user_type):
-    if is_administrator:
+    if may_decide_role_request(request.user, recid):
         roles = {
             0: 'Contributor',
             1: 'External-Contributor',
@@ -355,7 +364,7 @@ def creation_accept_role_request(request, recid, user_type):
 
 @login_required
 def creation_reject_role_request(request, recid, user_type):
-    if is_administrator:
+    if may_decide_role_request(request.user, recid):
         roles = {
             0: 'Contributor',
             1: 'External-Contributor',
@@ -442,7 +451,7 @@ def creation_revoke_role_request(request, role_type,languages):
 
 @login_required
 def creation_list_role_requests(request, tabid = 'contributor'):
-    if is_administrator:
+    if request.user.is_superuser or is_administrator(request.user):
         contrib_recs = RoleRequest.objects.filter(role_type = 0, status = 0).order_by('-updated')
         ext_contrib_recs = RoleRequest.objects.filter(role_type = 1, status = 0).order_by('-updated')
         admin_recs = RoleRequest.objects.filter(role_type = 2, status = 0).order_by('-updated')
@@ -462,9 +471,9 @@ def creation_list_role_requests(request, tabid = 'contributor'):
 
 @login_required
 def creation_lang_list_role_requests(request, tabid = 'contributor'):
-    if is_language_manager:
+    if is_language_manager(request.user):
         language_manager_langs = LanguageManager.objects.filter(
-            user_id= request.user.id).values_list('language_id')
+            user_id= request.user.id, status = STATUS_DICT['active']).values_list('language_id')
         contrib_recs = RoleRequest.objects.filter(role_type = 0,
             status = 0, language_id__in= language_manager_langs).order_by('-updated')
         ext_contrib_recs = RoleRequest.objects.filter(role_type = 1,
@@ -1363,7 +1372,7 @@ def mark_notrequired(request, trid, tcid, component):
             messages.error(request, "Invalid resource id!")
     except Exception as e:
         messages.error(request, 'Something went wrong, please try after some time.')
-    return HttpResponseRedirect(request.META['HTTP_REFERER'])
+    return HttpResponseRedirect(request.headers['referer'])
 
 
 def view_component(request, trid, component):
@@ -1395,7 +1404,7 @@ def view_component(request, trid, component):
         }
     else:
         messages.error(request, 'Invalid component passed as argument!')
-        return HttpResponseRedirect(request.META['HTTP_REFERER'])
+        return HttpResponseRedirect(request.headers['referer'])
     return render(request, 'creation/templates/view_component.html', context)
 
 
@@ -2598,7 +2607,7 @@ def delete_creation_notification(request, notif_type, notif_id):
         messages.warning(request, 'Selected notification is already deleted (or) You do not have permission to delete it.')
     if notif_rec and notif_rec.user.id == request.user.id:
         notif_rec.delete()
-    return HttpResponseRedirect(request.META['HTTP_REFERER'])
+    return HttpResponseRedirect(request.headers['referer'])
 
 
 @login_required
@@ -2616,7 +2625,7 @@ def clear_creation_notification(request, notif_type):
     except:
         messages.warning(request, 'Something went wrong, contact site administrator.')
 
-    return HttpResponseRedirect(request.META['HTTP_REFERER'])
+    return HttpResponseRedirect(request.headers['referer'])
 
 
 @login_required
@@ -2839,9 +2848,9 @@ def report_missing_component(request, trid):
                     return render(request, 'creation/templates/report_missing_component.html', context)
             email = ''
             inform_me = request.POST.get('inform_me')
-            if inform_me and request.user.is_authenticated() == False:
+            if inform_me and request.user.is_authenticated == False:
                 email = request.POST.get('email', '')
-            if request.user.is_authenticated():
+            if request.user.is_authenticated:
                 TutorialMissingComponent.objects.create(
                     user = request.user,
                     tutorial_resource = tr_rec,
@@ -3205,7 +3214,7 @@ def view_brochure(request):
     template = 'creation/templates/view_brochure.html'
     my_dict = services.get_data_for_brochure_display()
     st_brochure = BrochureDocument.objects.filter(foss_course=36)
-    pages = BrochurePage.objects.filter(brochure_id=st_brochure)
+    pages = BrochurePage.objects.filter(brochure_id__in=st_brochure)
     st_pages=[]
     for page in pages:
         st_pages.append(page.page.url)
@@ -3544,7 +3553,9 @@ def detail_payment_honorarium(request, hr_id):
                 next_url = request.GET.get("next",reverse('creation:payment_honorarium_detail', args=[hr_id]))
                 return HttpResponseRedirect(next_url)
             elif "hono_id" in request.POST:
-                os.remove(loc+request.POST['hono_id'])
+                paper = os.path.basename(request.POST['hono_id'])      # only a paper of this honorarium, never another file
+                if str(hr.code) in paper and os.path.isfile(loc + paper):
+                    os.remove(loc + paper)
                 return HttpResponse(json.dumps('deleted'), content_type='application/json')
             elif 'agreement' in request.FILES:
                 myfile = request.FILES['agreement']
@@ -3803,7 +3814,7 @@ def rate_contributors(request):
 
     if lang_select == '':
         messages.error(request,"Please filter a language")
-        return HttpResponseRedirect(request.META['HTTP_REFERER'])
+        return HttpResponseRedirect(request.headers['referer'])
     else:
 
         lang_qs = \
@@ -3864,7 +3875,7 @@ def allocate_tutorial(request, sel_status, role):
     global global_req
     global_req = request
     user = User.objects.get(id = request.user.id)
-    if not (user.is_authenticated() and
+    if not (user.is_authenticated and
         (is_contributor(user) or is_language_manager(request.user)
             or is_administrator(request.user))):
         raise PermissionDenied()
@@ -4089,6 +4100,7 @@ def active_contributor_list(language_id):
     return contributors_updated
 
 @csrf_exempt
+@login_required
 def get_rated_contributors(request):
     language_id = request.POST.get('language')
     contributors_updated = active_contributor_list([int(language_id)])
@@ -4106,8 +4118,21 @@ def get_rated_contributors(request):
 
 
 
+def allocated_tutorial(user, resource_id):
+    """The tutorial that somebody wants to give to another contributor or take away from him (page "Allocate a FOSS's Tutorial").
+
+    For the managers of its language and administrators."""
+    tutorial = get_object_or_404(TutorialResource, id=resource_id if str(resource_id).isdigit() else 0)
+    if not (user.is_superuser or is_administrator(user) or
+            LanguageManager.objects.filter(user=user, language_id=tutorial.language_id, status=STATUS_DICT['active']).exists()):
+        raise PermissionDenied()
+    return tutorial
+
+
 @csrf_exempt
+@login_required
 def update_contributors(request):
+    allocated_tutorial(request.user, request.POST.get('tr_id'))
     try:
         tutorial_resource_id = request.POST.get('tr_id')
         if tutorial_resource_id is not 'None':
@@ -4348,7 +4373,7 @@ def single_tutorial_allocater(request, tut, lid, days, user):
     tutorial_resource = TutorialResource.objects.filter(
         tutorial_detail_id = tut.id,
         language_id = lid)
-    tutorial_resource_id = tutorial_resource.values_list('id')
+    tutorial_resource_id = tutorial_resource.values_list('id', flat=True).first()
     # Add a Contributor Notification for this tutorial
     if tutorial_resource_id:
         add_tutorial_contributor_notification(user.id, tutorial_resource_id, 'add')
@@ -4529,7 +4554,9 @@ def revoke_contributor_role(tutorial_detail_id , language_id , user_id):
     return True
 
 @csrf_exempt
+@login_required
 def revoke_allocated_tutorial(request):
+    allocated_tutorial(request.user, request.POST.get('tutorial_resource_id'))
     data = 'Response'
     try:
         tutorial_resource_id = request.POST.get('tutorial_resource_id')
@@ -4737,12 +4764,20 @@ def add_creation_notification(request, notif_type, user_id , language):
                 message = message , title = title)
     except Exception as e:
         print("Notification already exists")
-    return HttpResponseRedirect(request.META['HTTP_REFERER'])
+    return HttpResponseRedirect(request.headers['referer'])
+
+
+def changes_in_admin(user, model):
+    ''' For the views that scripts on the pages of the site administration call (static/admin/js):
+        only for users who can change this model there. '''
+    return user.is_staff and (user.has_perm('creation.add_' + model) or user.has_perm('creation.change_' + model))
 
 
 @csrf_exempt
+@login_required
 def update_tutorials(request):
-    print("Reached here")
+    if not changes_in_admin(request.user, 'fosscategory'):
+        raise PermissionDenied()
     action = request.POST['action']
     foss_name = request.POST['foss_name']
     data = ''
@@ -4775,10 +4810,13 @@ def update_tutorials(request):
     return HttpResponse(json.dumps(data),content_type='application/json')
 
 @csrf_exempt
+@login_required
 def grant_role(request):
     '''
     Grant all tutorials of the selected FOSS - only for english language
     '''
+    if not changes_in_admin(request.user, 'contributorrole'):
+        raise PermissionDenied()
     action = request.POST['action']
     foss_id = request.POST['foss_id']
     user_id = request.POST['user_id']
@@ -4807,7 +4845,21 @@ def grant_role(request):
     return HttpResponse(json.dumps(data),content_type='application/json')
 
 
+def manages_payments(user):
+    """Quality reviewers and administrators have the payment pages in their menu."""
+    return user.is_authenticated and (user.is_superuser or is_administrator(user) or is_qualityreviewer(user))
+
+
+def may_see_payment_papers(user, hono_id):
+    """The papers show bank details: only for the people who manage payments and for the contributor himself."""
+    if manages_payments(user):
+        return True
+    return user.is_authenticated and TutorialPayment.objects.filter(payment_honorarium_id=hono_id, user=user).exists()
+
+
 def honorarium_agreement(request,hono_id):
+    if not may_see_payment_papers(request.user, hono_id):
+        raise PermissionDenied()
     tpi = TutorialPayment.objects.filter(payment_honorarium_id=hono_id
         ).values('tutorial_resource__tutorial_detail__foss__foss',
         'tutorial_resource__tutorial_detail__tutorial',
@@ -4828,8 +4880,8 @@ def honorarium_agreement(request,hono_id):
     name = tpi[0]['user_id__first_name'] +' ' +tpi[0]['user_id__last_name']
     ft = ''
     for instance in tpi:
-        ft += str(instance['tutorial_resource__tutorial_detail__foss__foss']) + \
-        '&' +  str(instance['tutorial_resource__tutorial_detail__tutorial']) + '('\
+        ft += tex_escape(instance['tutorial_resource__tutorial_detail__foss__foss']) + \
+        '&' +  tex_escape(instance['tutorial_resource__tutorial_detail__tutorial']) + '('\
         + str(timedelta(seconds=instance['seconds'])) + ')'+r'\\'
 
     download_file_name = ''
@@ -4842,18 +4894,18 @@ def honorarium_agreement(request,hono_id):
     content_tex = content.safe_substitute(
         image_dir = certificate_path+"images/",
         date = hono_date,
-        name = name,
-        tut1 = ft.replace('_',"\_"),
-        email = email.replace('_',"\_"),
-        phone = phone,
-        address = address.replace('_',"\_")
+        name = tex_escape(name),
+        tut1 = ft,
+        email = tex_escape(email),
+        phone = tex_escape(phone),
+        address = tex_escape(address)
         )
     response = make_latex(certificate_path, file_name, content_tex)
     if response:
         return response
     else:
         messages.error(request, 'latex or data error')
-        return HttpResponseRedirect(request.META['HTTP_REFERER'])
+        return HttpResponseRedirect(request.headers['referer'])
 
 hono_rate = {
     1 : '1300',
@@ -4862,6 +4914,8 @@ hono_rate = {
 }
 
 def honorarium(request,hono_id):
+    if not may_see_payment_papers(request.user, hono_id):
+        raise PermissionDenied()
     tpi = TutorialPayment.objects.filter(payment_honorarium_id=hono_id
         ).values('tutorial_resource__tutorial_detail__foss__foss',
         'tutorial_resource__tutorial_detail__tutorial',
@@ -4917,9 +4971,9 @@ def honorarium(request,hono_id):
     for instance in tpi:
         i +=1
         rate = hono_rate[instance['user_type']]
-        ft += str(i) + '&' + str(instance['tutorial_resource__tutorial_detail__foss__foss']) +\
-        '&' + str(instance['tutorial_resource__tutorial_detail__tutorial'])+'('+\
-        str(instance['tutorial_resource__language__name'])+')'+\
+        ft += str(i) + '&' + tex_escape(instance['tutorial_resource__tutorial_detail__foss__foss']) +\
+        '&' + tex_escape(instance['tutorial_resource__tutorial_detail__tutorial'])+'('+\
+        tex_escape(instance['tutorial_resource__language__name'])+')'+\
         '&' + str(timedelta(seconds=instance['seconds']))+'&'+str(rate)+\
         '&'+str(instance['amount'])+r'\\'
         amount += float(instance['amount'])
@@ -4947,21 +5001,21 @@ def honorarium(request,hono_id):
         money_as_text = money_as_text(amount),
         line_ending = ending, 
         date = hono_date,
-        name = name,
+        name = tex_escape(name),
         rows = ft,
-        address = address.replace('_',"\_"),
-        pincode = pincode,
-        phone = phone,
-        manager = manager_name,
-        acc_name = a_name,
-        acc_no = a_no,
-        b_name = b_name,
-        b_code = code.replace('_',"\_"),
-        b_branch = b_branch.replace('_',"\_"),
-        b_address = b_address.replace('_',"\_"),
-        vendor = vendor.replace('_',"\_"),
-        v_address = v_address.replace('_',"\_"),
-        pancard = pancard,
+        address = tex_escape(address),
+        pincode = tex_escape(pincode),
+        phone = tex_escape(phone),
+        manager = tex_escape(manager_name),
+        acc_name = tex_escape(a_name),
+        acc_no = tex_escape(a_no),
+        b_name = tex_escape(b_name),
+        b_code = tex_escape(code),
+        b_branch = tex_escape(b_branch),
+        b_address = tex_escape(b_address),
+        vendor = tex_escape(vendor),
+        v_address = tex_escape(v_address),
+        pancard = tex_escape(pancard),
         total = total
         )
     response = make_latex(certificate_path, file_name, content_tex)
@@ -4969,9 +5023,11 @@ def honorarium(request,hono_id):
         return response
     else:
         messages.error(request, 'latex or data error')
-        return HttpResponseRedirect(request.META['HTTP_REFERER'])
+        return HttpResponseRedirect(request.headers['referer'])
 
 def honorarium_receipt(request,hono_id):
+    if not may_see_payment_papers(request.user, hono_id):
+        raise PermissionDenied()
     tpi = TutorialPayment.objects.filter(payment_honorarium_id=hono_id
         ).values('tutorial_resource__tutorial_detail__foss__foss',
         'tutorial_resource__tutorial_detail__tutorial',
@@ -4996,16 +5052,16 @@ def honorarium_receipt(request,hono_id):
     ft = ''
     i = 0
     cur_foss = tpi[0]['tutorial_resource__tutorial_detail__foss__foss']
-    ft = str(tpi[0]['tutorial_resource__tutorial_detail__foss__foss']) +':'+'&'+r'\\'
+    ft = tex_escape(tpi[0]['tutorial_resource__tutorial_detail__foss__foss']) +':'+'&'+r'\\'
     for instance in tpi:
         i +=1
         if instance['tutorial_resource__tutorial_detail__foss__foss'] == cur_foss:
-            ft += '-'+str(instance['tutorial_resource__tutorial_detail__tutorial'])
+            ft += '-'+tex_escape(instance['tutorial_resource__tutorial_detail__tutorial'])
             ft += '&' + str(timedelta(seconds=instance['seconds']))+r'\\'
         else:
             cur_foss = instance['tutorial_resource__tutorial_detail__foss__foss']
-            ft += str(cur_foss) +':'+'&'+r'\\'
-            ft += '-'+str(instance['tutorial_resource__tutorial_detail__tutorial'])
+            ft += tex_escape(cur_foss) +':'+'&'+r'\\'
+            ft += '-'+tex_escape(instance['tutorial_resource__tutorial_detail__tutorial'])
             ft += '&' + str(timedelta(seconds=instance['seconds']))+r'\\'
         amount += float(instance['amount'])
         secs += instance['seconds']
@@ -5020,44 +5076,35 @@ def honorarium_receipt(request,hono_id):
     content_tex = content.safe_substitute(
         amount = amount,
         money_as_text = money_as_text(amount),
-        name = name,
+        name = tex_escape(name),
         date = hono_date,
-        rows = ft.replace('_',"\_"),
-        email = email.replace('_',"\_"),
-        phone = phone,
-        address = address.replace('_',"\_")
+        rows = ft,
+        email = tex_escape(email),
+        phone = tex_escape(phone),
+        address = tex_escape(address)
         )
     response = make_latex(certificate_path, file_name, content_tex)
     if response:
         return response
     else:
         messages.error(request, 'latex or data error')
-        return HttpResponseRedirect(request.META['HTTP_REFERER'])
+        return HttpResponseRedirect(request.headers['referer'])
 
 
 def make_latex(certificate_path, file_name, content_tex):
-    download_file_name = "ST_" + file_name + '.pdf'
-    response = HttpResponse(content_type='application/pdf')
-    create_tex = open('{0}{1}.tex'.format
-                      (certificate_path, file_name), 'w')
-    create_tex.write(content_tex)
-    create_tex.close()
-    command = 'user_receipt'
-    process = subprocess.Popen('make -C {0} {1} file_name={2}'.format(certificate_path, command, file_name),
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,  shell=True, start_new_session=True)
-    err = process.communicate(timeout=10)[1]
-    if process.returncode == 0:
-        pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-        response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-        response.write(pdf.read())
-        clean_process = subprocess.Popen('make -C {0} clean file_name={1}'.format(
-           certificate_path, file_name), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,  shell=True, start_new_session=True)
-        return response
-    else:
+    pdf = make_pdf(certificate_path, content_tex)
+    if not pdf:
         return False
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = 'attachment; filename="ST_%s.pdf"' % re.sub(r'[^A-Za-z0-9_.@-]', '_', file_name)
+    return response
+
+
 @csrf_exempt
+@login_required
 def add_details(request):
+    if not manages_payments(request.user):
+        raise PermissionDenied()
     form = DetailsForm()
     context = {}
     context['form']= form
@@ -5069,13 +5116,14 @@ def add_details(request):
                     'pancard','bankaddress','vendor','vendoraddress')
         if details:
             my_dict = details[0]
-        print('-'*10,my_dict)
         return HttpResponse(json.dumps(my_dict), content_type = 'application/json')
     context.update(csrf(request))
     return render(request, 'creation/templates/add_details.html', context)
 
-@csrf_exempt
+@login_required
 def save_details(request):
+    if not manages_payments(request.user):
+        raise PermissionDenied()
     if request.method == 'POST':
         form = DetailsForm(request.POST)
         if form.is_valid():
@@ -5096,12 +5144,16 @@ def save_details(request):
     return HttpResponseRedirect('/creation/add_details')
 
 @csrf_protect
+@login_required
 def file_checker(request, username, file_name):
+    # the contributor may fetch his own papers, only the people who manage payments accept or reject them
+    if not (manages_payments(request.user) or (request.method != 'POST' and request.user.username == username)):
+        raise PermissionDenied()
     filename = file_name+'.pdf'
     fs = FileSystemStorage(location=settings.MEDIA_ROOT+DOCS+username)
     if request.method == 'POST':
-        hono_id = int(file_name[11:16])
-        hono_obj = PaymentHonorarium.objects.get(id=hono_id)
+        # the name begins with the code (PH-2026-12-00001-agreement); its number is not always the id
+        hono_obj = get_object_or_404(PaymentHonorarium, code=file_name[:16])
         if fs.exists(fs.path(name='')+'/'+filename):
             if request.POST['action'] == 'reject':
                 os.rename(fs.path(name='')+'/'+filename,
@@ -5122,14 +5174,13 @@ def file_checker(request, username, file_name):
                         hono_obj.status = 6
                 hono_obj.save()
                 return HttpResponse('accepted')
-    else:
+    elif fs.exists(filename):
         with fs.open(filename) as pdf:
             response = HttpResponse(pdf, content_type='application/pdf')
             response['Content-Disposition'] = 'attachment; \
                     filename=%s' % (file_name+'.pdf')
-            response.write(pdf)
             return response
-    return Http404
+    raise Http404
 
 
 @csrf_exempt

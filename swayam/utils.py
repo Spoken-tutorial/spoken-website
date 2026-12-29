@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 def is_swayam_user(user):
     if not user:
         return False
-    is_auth = user.is_authenticated() if callable(user.is_authenticated) else user.is_authenticated
+    is_auth = user.is_authenticated if callable(user.is_authenticated) else user.is_authenticated
     if not is_auth:
         return False
     return SwayamUser.objects.filter(user=user).exists()

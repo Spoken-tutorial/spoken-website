@@ -24,6 +24,7 @@ from events.signals import get_or_create_user
 from events.views import *
 from spoken.config import PROCESS_URL, EDUPYRAMIDS_URL, SPOKEN_BASE_URL, IS_EDU_URL
 
+from . import login_guard
 from .forms import *
 from .get_or_create_participant import check_csvfile, encript_password
 from .models import MdlUser
@@ -49,28 +50,40 @@ def mdl_logout(request):
 def mdl_login(request):
     if not IS_EDU_URL:
         return redirect(EDUPYRAMIDS_URL + '/participant/login/')
+    email = ''
     if request.POST:
-        email = request.POST["username"]
-        password = request.POST["password"]
+        email = request.POST.get("username", '')
+        password = request.POST.get("password", '')
+        user = None
         if not email or not password:
             messages.error(request,'Please enter valid Username and Password!')
             #return HttpResponseRedirect('/participant/login')
-        user = authenticate(email=email, password=password)
+        elif login_guard.must_rest(email):
+            messages.error(request, 'There were too many wrong passwords for this account. Please wait 30 minutes and then try again, or get a new password with "Forgot Password".')
+        elif login_guard.needs_sum(request, email) and not login_guard.sum_is_right(request):
+            messages.error(request, 'Please enter your password again and also solve the small sum below it.')
+        else:
+            user = authenticate(email=email, password=password)
+            if not user:
+                login_guard.wrong_password(request, email)
+                messages.error(request, 'Username or Password Doesnt match!')
         if user:
+            login_guard.forget(email)
+            request.session.cycle_key()
             request.session['mdluserid'] = user.id
             request.session['mdluseremail'] = user.email
             request.session['mdlusername'] = user.email
             request.session['mdluserinstitution'] = user.institution
             request.session.save()
             request.session.modified = True
-        else:
-            messages.error(request, 'Username or Password Doesnt match!')
 
     if request.session.get('mdluserid'):
         # print "Current user is ", request.session.get('mdluserid')
         return HttpResponseRedirect('/participant/index')
 
-    context = {}
+    context = {'email': email}
+    if login_guard.needs_sum(request, email) and not (email and login_guard.must_rest(email)):
+        context['sum'] = login_guard.sum_text(request)
     context.update(csrf(request))
     return render(request, 'mdl/templates/mdluser_login.html', context)
 
@@ -226,7 +239,7 @@ def offline_details(request, wid, category):
 
 def mdl_register(request):
     if not IS_EDU_URL:
-        return redirect(EDUPYRAMIDS_URL + '/Participant/register/')
+        return redirect(EDUPYRAMIDS_URL + '/participant/register/')
     form = RegisterForm()
 
     # import recaptcha validate function
@@ -329,6 +342,7 @@ def forget_password(request):
             password_encript = encript_password(password_string)
             user.password = password_encript
             user.save()
+            login_guard.forget(user.email)
             # reset auth user password
             mdluser, flag, authuser = get_or_create_user(user)
             authuser.set_password(password_string)

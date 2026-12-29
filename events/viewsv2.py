@@ -69,10 +69,12 @@ from reportlab.platypus import Paragraph
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.lib.enums import TA_CENTER
-from PyPDF2 import PdfFileWriter, PdfFileReader
-from events.views import get_page
+from pypdf import PdfWriter, PdfReader
+from events.certificates import add_text, read_pdf
+from events.views import get_page, is_organiser
 from io import BytesIO
-from django.db.models import Q, Prefetch
+from django.db.models import Q, Prefetch, IntegerField, OuterRef, Subquery
+from django.db.models.functions import Coalesce
 from cron import TOPPER_QUEUE, REDIS_CLIENT, DEFAULT_QUEUE
 import uuid 
 from django.core.cache import caches
@@ -81,7 +83,7 @@ from rq import Worker
 # import helpers
 from events.views import is_organiser, is_invigilator, is_resource_person, is_administrator, is_accountexecutive
 from events.helpers import get_prev_semester_duration, get_updated_form
-from cron.tasks import async_filter_student_grades, filter_student_grades
+from cron.tasks import async_filter_student_grades, filter_student_grades, topper_job_id
 from spoken.config import TOPPER_WORKER_STATUS
 from django.db import connection, connections
 from donate.utils import send_transaction_email
@@ -169,6 +171,11 @@ class EventMoodleDataListView(MoodleDataListView):
     return context
 
 # This class is to display the taining planner details of that organiser on main page of STP.
+def count_rows(queryset, field):
+  """Count related rows in a subquery: joining two lists in one query multiplies the rows and is very slow."""
+  counted = queryset.order_by().values(field).annotate(n=Count('pk')).values('n')
+  return Coalesce(Subquery(counted, output_field=IntegerField()), 0)
+
 class TrainingPlannerListView(ListView):
   queryset = None
   paginate_by = 20
@@ -179,13 +186,13 @@ class TrainingPlannerListView(ListView):
     organiser = self.request.user.organiser
     training_qs = (
       TrainingRequest.objects.exclude(Q(participants=0) & Q(status=1)).annotate(
-        attend_count=Count('attendances'),
-        student_master_count=Count('batch__studentmasters', distinct=True)
+        attend_count=count_rows(TrainingAttend.objects.filter(training=OuterRef('pk')), 'training'),
+        student_master_count=count_rows(StudentMaster.objects.filter(batch=OuterRef('batch')), 'batch')
       ).select_related('department', 'batch','course__course', 'course__foss','course')
     )
     training_no_attend_qs = (
       TrainingRequest.objects.filter(participants=0, status__in=[0,1]).annotate(
-        attend_count=Count('attendances')
+        attend_count=count_rows(TrainingAttend.objects.filter(training=OuterRef('pk')), 'training')
       ).select_related('department', 'batch','course__course', 'course__foss','course')
     )
     qs = TrainingPlanner.objects.filter(
@@ -564,6 +571,7 @@ class StudentBatchUpdateView(UpdateView):
         pass
       return HttpResponseRedirect(self.success_url)
 
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class StudentBatchYearUpdateView(UpdateView):
     model = StudentBatch
     success_url = "/software-training/student-batch/"
@@ -825,6 +833,14 @@ class TrainingRequestEditView(CreateView):
     return HttpResponseRedirect('/software-training/select-participants/')
 
 
+def may_mark_attendance(user, training):
+  """The list shows names and e-mail addresses of students: only for organisers of the college, resource persons and administrators."""
+  if user.is_superuser or user.groups.filter(name__in=('Resource Person', 'Administrator')).exists():
+    return True
+  planner = training.training_planner
+  return is_organiser(user) and (planner.organiser_id == user.organiser.id or planner.academic_id == user.organiser.academic_id)
+
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class TrainingAttendanceListView(ListView):
   queryset = StudentMaster.objects.none()
   paginate_by = 500
@@ -832,7 +848,9 @@ class TrainingAttendanceListView(ListView):
   training_request = None
 
   def dispatch(self, *args, **kwargs):
-    self.training_request = TrainingRequest.objects.get(pk=kwargs['tid'])
+    self.training_request = get_object_or_404(TrainingRequest.objects.select_related('training_planner'), pk=kwargs['tid'])
+    if not may_mark_attendance(self.request.user, self.training_request):
+      raise PermissionDenied()
     if self.training_request.status == 1 and not self.training_request.participants == 0:
       self.queryset = self.training_request.attendances.all()
     else:
@@ -939,6 +957,7 @@ Delete StudentMaster if student not having attendance
 args['pk'] - student id
 args['bid'] - batch id
 """
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class StudentMasterDeleteView(DeleteView):
   model=StudentMaster
 
@@ -1055,13 +1074,11 @@ class TrainingCertificate(object):
     imgDoc.save()
     # Use PyPDF to merge the image-PDF into the template
     template_path = get_training_certificate(ta)
-    page = PdfFileReader(open(template_path,"rb")).getPage(0)
-    overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
-    page.mergePage(overlay)
+    page = read_pdf(template_path).pages[0]
 
     #Save the result
-    output = PdfFileWriter()
-    output.addPage(page)
+    output = PdfWriter()
+    add_text(output, page, imgTemp)
 
     #stream to browser
     outputStream = response
@@ -1120,13 +1137,11 @@ class SingleTrainingCertificate(object):
     imgDoc.save()
 
     # Use PyPDF to merge the image-PDF into the template
-    page = PdfFileReader(open(settings.MEDIA_ROOT +"Blank-Certificate.pdf","rb")).getPage(0)
-    overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
-    page.mergePage(overlay)
+    page = read_pdf(settings.MEDIA_ROOT +"Blank-Certificate.pdf").pages[0]
 
     #Save the result
-    output = PdfFileWriter()
-    output.addPage(page)
+    output = PdfWriter()
+    add_text(output, page, imgTemp)
 
     #stream to browser
     outputStream = response
@@ -1246,6 +1261,7 @@ class CourseMapListView(ListView):
     context['ordering'] = get_field_index(self.raw_get_data)
     return context
 
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class CourseMapUpdateView(UpdateView):
     model = CourseMap
     form_class = CourseMapForm
@@ -1259,6 +1275,8 @@ class SaveStudentView(JSONResponseMixin, View):
     return super(SaveStudentView, self).dispatch(*args, **kwargs)
 
   def post(self, request, *args, **kwargs):
+    if not request.user.is_authenticated:
+      return self.render_to_json_response({'code': 2, 'message': 'Please log in first.'})
     sb = StudentBatchCreateView()
     email = self.request.POST.get('email').strip().lower()
     message = ''
@@ -1772,6 +1790,7 @@ class SingletrainingCompletedListView(ListView):
     return context
 """
 #$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$4444
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class SingleTrainingCertificateListView(ListView):
   queryset = SingleTrainingAttendance.objects.none()
   paginate_by = 500
@@ -2023,6 +2042,7 @@ SingleTrainingUpdateView will update a request for a existing One day workshop.
 
 '''
 
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class SingletrainingUpdateView(UpdateView):
   model = SingleTraining
   form_class = SingleTrainingEditForm
@@ -2081,13 +2101,13 @@ class SingleTrainingListView(ListView):
       return super(SingleTrainingListView, self).dispatch(*args, **kwargs)
 
     if is_resource_person(user) and is_organiser(user):
-      self.queryset = SingleTraining.objects.filter(Q(status=status_list[self.status]), academic__state = user.resource_person.filter(resourceperson__status=1)).order_by('-tdate')
+      self.queryset = SingleTraining.objects.filter(Q(status=status_list[self.status]), academic__state__in = user.resource_person.filter(resourceperson__status=1)).order_by('-tdate')
 
     elif is_organiser(user):
       self.queryset = SingleTraining.objects.filter(Q(status=status_list[self.status]), academic__id = self.request.user.organiser.academic_id).order_by('-tdate')
 
     elif is_resource_person(user):
-      self.queryset = SingleTraining.objects.filter(Q(status=status_list[self.status]), academic__state=user.resource_person.filter(resourceperson__status=1)).order_by('-tdate')
+      self.queryset = SingleTraining.objects.filter(Q(status=status_list[self.status]), academic__state__in=user.resource_person.filter(resourceperson__status=1)).order_by('-tdate')
     return super(SingleTrainingListView, self).dispatch(*args, **kwargs)
 
   def get_context_data(self, **kwargs):
@@ -2255,6 +2275,7 @@ Status code:
 6 - PendingAttendanceMark
 
 '''
+@login_required
 def SingleTrainingApprove(request, pk):
   st = SingleTraining.objects.get(pk=pk)
   if st:
@@ -2268,6 +2289,7 @@ def SingleTrainingApprove(request, pk):
 ''' SingleTrainingReject will take an argument(primary key of a training batch) and change the status of the SingleTraining batch, in the database, from pending to rejected
 '''
 
+@login_required
 def SingleTrainingReject(request, pk):
   st = SingleTraining.objects.get(pk=pk)
   if st:
@@ -2278,6 +2300,7 @@ def SingleTrainingReject(request, pk):
   return HttpResponseRedirect("/software-training/single-training/approved/")
 
 #using in stp mark attendance also
+@login_required
 def SingleTrainingPendingAttendance(request, pk):
   st = SingleTraining.objects.get(pk=pk)
   if st:
@@ -2287,6 +2310,7 @@ def SingleTrainingPendingAttendance(request, pk):
     print("Error")
   return HttpResponseRedirect("/software-training/single-training/pending/")
 
+@login_required
 def MarkAsComplete(request, pk):
   #pk =0
   st = TrainingRequest.objects.get(pk=pk)
@@ -2299,6 +2323,7 @@ def MarkAsComplete(request, pk):
     messages.error(request, 'Request not sent.Please try again.')
   return HttpResponseRedirect("/software-training/training-planner/")
 
+@login_required
 def MarkComplete(request, pk):
   #pk =0
   st = TrainingRequest.objects.get(pk=pk)
@@ -2497,6 +2522,7 @@ class OrganiserFeedbackCreateView(CreateView):
       else:
         return self.form_invalid(form)
 
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class OrganiserFeedbackListView(ListView):
   queryset = None
   paginate_by = 10
@@ -2528,22 +2554,32 @@ def LatexWorkshopFileUpload(request):
       '''
       form.save()
       form = LatexWorkshopFileUploadForm()
-      context=RequestContext(request, {'form': form, 'success': True})
+      context={'form': form, 'success': True}
       return render(request, template_name, context)
     else:
-      context=RequestContext(request, {'form': form})
+      context={'form': form}
       return render(request, template_name, context)
   else:
     form = LatexWorkshopFileUploadForm()
-    context=RequestContext(request, {'form':form})
+    context={'form':form}
   return render(request, template_name, context)
 
+def may_change_batch(user, batch):
+  """Batches and their students: for the organisers of the college (they see all its batches) and administrators."""
+  if user.is_superuser or is_administrator(user):
+    return True
+  return is_organiser(user) and (batch.academic_id == user.organiser.academic_id or batch.organiser_id == user.organiser.id)
+
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class UpdateStudentName(UpdateView):
   model = User
   form_class = UserForm
   user = None
   def dispatch(self, *args, **kwargs):
-    self.user = User.objects.get(pk=kwargs['pk'])
+    batch = get_object_or_404(StudentBatch, pk=kwargs['bid'])
+    if not may_change_batch(self.request.user, batch):
+      raise PermissionDenied()
+    self.user = get_object_or_404(User, pk=kwargs['pk'], student__studentmaster__batch=batch)      # only a student of this batch
     self.success_url="/software-training/student-batch/"+str(kwargs['bid'])+"/view"
     return super(UpdateStudentName, self).dispatch(*args, **kwargs)
 
@@ -2708,6 +2744,7 @@ class LearnDrupalFeedbackCreateView(CreateView):
       messages.success(self.request, "Thank you for completing this feedback form. We appreciate your input and valuable suggestions.")
       return HttpResponseRedirect(self.success_url)
 
+@login_required
 def ReOpenTraining(request, pk):
   st = TrainingRequest.objects.get(pk=pk)
   if st:
@@ -2996,10 +3033,11 @@ def update_status(pd, status):
       pd.description = 'Payment fail'
   pd.save()
 
+@login_required
 def payment_details(request,choice):
   academic_id = Accountexecutive.objects.filter(user = request.user).values('academic_id','academic_id__institution_name')
   paymentdetails = PaymentDetails.objects.filter(academic_id=academic_id[0]['academic_id'])
-  paymenttransactionetails = PaymentTransactionDetails.objects.filter(paymentdetail_id = paymentdetails)
+  paymenttransactionetails = PaymentTransactionDetails.objects.filter(paymentdetail__in = paymentdetails)
   user = User.objects.get(id = request.user.id)
 
   context ={}
@@ -3140,7 +3178,7 @@ def trainingrequest(request, role, status):
     prev_sem_year = (year - 1)
   prev_sem_start_date, prev_sem_end_date = get_prev_semester_duration(prev_sem_type, prev_sem_year)
   
-  if not (user.is_authenticated() and (is_resource_person(user) or is_administrator(user))):
+  if not (user.is_authenticated and (is_resource_person(user) or is_administrator(user))):
     raise PermissionDenied()
 
   if (not role ) or (not status):
@@ -3269,7 +3307,7 @@ def CertificateRequest(request, role, choice):
   roles = ['rp', 'em']
   context = {}
 
-  if not (user.is_authenticated() and (is_resource_person(user) or is_administrator(user))):
+  if not (user.is_authenticated and (is_resource_person(user) or is_administrator(user))):
         raise PermissionDenied()
 
   if (not 'role') or (not 'choice'):
@@ -3343,6 +3381,7 @@ def CertificateRequest(request, role, choice):
   context['ordering'] = get_field_index(raw_get_data)
   return render(request,'certificate_request_list.html',context)
 
+@login_required
 def RequestCertificate(request, trid):
   training = TrainingRequest.objects.get(pk=trid)
   if training:
@@ -3354,6 +3393,7 @@ def RequestCertificate(request, trid):
     messages.error(request, 'Request not sent.Please try again.')
   return HttpResponseRedirect("/software-training/training-planner/")
 
+@login_required
 def GenerateCertificate(request, trid):
   training = TrainingRequest.objects.get(pk=trid)
   if training and training.status == 1 and training.cert_status == 2:
@@ -3377,7 +3417,7 @@ class AllTrainingCertificateView(TrainingCertificate, View):
       messages.error(self.request, "Record not found")
       pass    
 
-    output = PdfFileWriter()
+    output = PdfWriter()
 
     for ta in ta_list:
       semsplit = re.split('-|, ',ta.training.training_planner.get_semester())
@@ -3448,12 +3488,10 @@ class AllTrainingCertificateView(TrainingCertificate, View):
       imgDoc.save()
       # Use PyPDF to merge the image-PDF into the template
       template_path = get_training_certificate(ta)
-      page = PdfFileReader(open(template_path,"rb")).getPage(0)
-      overlay = PdfFileReader(BytesIO(imgTemp.getvalue())).getPage(0)
-      page.mergePage(overlay)
+      page = read_pdf(template_path).pages[0]
 
       #Save the result
-      output.addPage(page)
+      add_text(output, page, imgTemp)
 
     #stream to browser
     outputStream = response
@@ -3525,7 +3563,7 @@ class StudentGradeFilter(UserPassesTestMixin, FormView):
       if isinstance(key,str):
         fields = key.split(':')
       elif isinstance(key,Job):
-        fields = key.id.split(':')
+        fields = key.args[0].split(':')
         d['enqueued_at'] = key.enqueued_at
       else :
         return formatted_queries
@@ -3589,7 +3627,7 @@ class StudentGradeFilter(UserPassesTestMixin, FormView):
       if not result:
         if TOPPER_WORKER_STATUS:
           try:
-            Job.fetch(key, connection=REDIS_CLIENT)
+            Job.fetch(topper_job_id(key), connection=REDIS_CLIENT)
             messages.success(self.request, "We are working on filtering the results for you. Please refresh after some time.")
           except:
             async_filter_student_grades(key)
@@ -3610,6 +3648,10 @@ class AcademicKeyCreateView(CreateView):
     @method_decorator(group_required("Resource Person"))
     def get(self, request, *args, **kwargs):
         return render(self.request, self.template_name, {'form': self.form_class()})
+
+    @method_decorator(group_required("Resource Person"))
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
 
     def form_valid(self, form, **kwargs):
       from django.utils import timezone
@@ -3722,6 +3764,7 @@ class OrganiserAcademicKeyCreateView(CreateView):
 
 
 class FetchAcademicDetailsView(View):
+  @method_decorator(group_required("Resource Person"))      # like the form that asks for them
   def get(self, request):
     academic_id = request.GET.get('academic_id')
     if academic_id:
@@ -3750,8 +3793,18 @@ class FetchAcademicDetailsView(View):
       data['payment_status'] = "New"
     return JsonResponse(data)
 
+def may_map_moodle(user):
+  """The groups that see the link (setting MOODLE_ADMIN_ROLES) and administrators."""
+  return user.is_superuser or is_administrator(user) or user.groups.filter(id__in=getattr(settings, 'MOODLE_ADMIN_ROLES', [])).exists()
+
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class MoodleMappingView(View):
   template_name = 'moodle_mapping.html'
+
+  def dispatch(self, *args, **kwargs):
+    if not may_map_moodle(self.request.user):
+      raise PermissionDenied()
+    return super().dispatch(*args, **kwargs)
 
   def get_moodle_courses(self):
     with connections['moodle'].cursor() as cursor:
@@ -3831,7 +3884,13 @@ class MoodleMappingView(View):
     
     return render(request, self.template_name, {'form': form})
 
+@method_decorator(login_required(login_url="/accounts/login/"), name="dispatch")
 class GetMoodleQuizzesView(View):
+  def dispatch(self, *args, **kwargs):
+    if not may_map_moodle(self.request.user):
+      raise PermissionDenied()
+    return super().dispatch(*args, **kwargs)
+
   def get(self, request, *args, **kwargs):
     course_id = request.GET.get('course_id')
     quizzes = []

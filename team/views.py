@@ -2,7 +2,12 @@
 
 # Third Party Stuff
 from django.contrib.auth.models import User
+from django.http import Http404
 from django.views.generic import ListView
+
+# The page is public and shows names and pictures: only the teams of its menu, not every group (students, organisers, ...)
+TEAMS = ('creation-team', 'resource person', 'technical-team', 'quality-team', 'external-contributor', 'admin-team',
+         'contributor', 'domain-reviewer', 'quality-reviewer')
 
 
 class TeamListView(ListView):
@@ -11,6 +16,8 @@ class TeamListView(ListView):
 
     def dispatch(self, *args, **kwargs):
         self.type = kwargs['role']
+        if self.type.lower() not in TEAMS:
+            raise Http404
         print((self.type))
 
         if self.type == 'Creation-Team':
