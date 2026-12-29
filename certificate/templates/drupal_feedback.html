@@ -13,7 +13,7 @@
         {{ detail }}
         {% csrf_token %}
             <table class="table">
-                {{ form }}
+                {{ form.as_table }}
             </table>
                 {% for question in questions %}
                 <label style="float:left">{{ forloop.counter }}. {{ question.question }} </label><br>

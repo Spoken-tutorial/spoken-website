@@ -2,7 +2,6 @@
 from builtins import hex
 import hashlib
 import os
-import subprocess
 from collections import OrderedDict
 from string import Template
 
@@ -15,6 +14,7 @@ from django.template import RequestContext
 from certificate.forms import FeedBackForm
 from certificate.models import *
 from spoken.config import SPOKEN_BASE_URL, SCRIPT_URL
+from spoken.latex import make_pdf, tex_escape
 
 def index(request):
     return render(request,'index.html', {})
@@ -143,7 +143,6 @@ def verification(serial, _type):
 
 def verify(request, serial_key=None):
     context = {}
-    ci = RequestContext(request)
     if serial_key is not None:
         context = verification(serial_key, 'key')
         return render(request, 'verify.html', context)
@@ -196,34 +195,8 @@ def _get_detail(serial_no):
     return purpose, year, serial_no[-1]
 
 
-def _clean_certificate_certificate(path, file_name):
-    clean_process = subprocess.Popen('make -C {0} clean file_name={1}'.format(path, file_name),
-                                     stdin=subprocess.DEVNULL,
-                                     stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT,
-                                     start_new_session=True,
-                                     shell=True)
-    clean_process.wait()
-
-
-def _make_certificate_certificate(path, type, file_name):
-    if type == 'P':
-        command = 'participant_cert'
-    elif type == 'A':
-        command = 'paper_cert'
-    elif type == 'W':
-        command = 'workshop_cert'
-    process = subprocess.Popen('timeout 15 make -C {0} {1} file_name={2}'.format(path, command, file_name),
-                               stdin=subprocess.DEVNULL,
-                               stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, start_new_session=True, shell=True)
-    err = process.communicate()[1]
-    return process.returncode, err
-
-
 def drupal_feedback(request):
     context = {}
-    ci = RequestContext(request)
     form = FeedBackForm()
     questions = Question.objects.filter(purpose='DMC')
     if request.method == 'POST':
@@ -260,7 +233,6 @@ def drupal_feedback(request):
 
 def drupal_download(request):
     context = {}
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/drupal_template/'.format(cur_path)
 
@@ -299,7 +271,7 @@ def drupal_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'day': day, 'serial_key': old_user.short_key}
             certificate = create_drupal_certificate(certificate_path, details,
                                                     qrcode, type, paper, workshop, file_name)
@@ -317,7 +289,7 @@ def drupal_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'day': day, 'serial_key': short_key}
             certificate = create_drupal_certificate(certificate_path, details,
                                                     qrcode, type, paper, workshop, file_name)
@@ -329,7 +301,6 @@ def drupal_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             return render(request, 'drupal_download.html', context)
     context['message'] = ''
@@ -348,21 +319,12 @@ def create_drupal_certificate(certificate_path, name, qrcode, type, paper, works
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
                                               day=name['day'], serial_key=name['serial_key'], qr_code=qrcode)
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -374,7 +336,6 @@ def create_drupal_certificate(certificate_path, name, qrcode, type, paper, works
 def drupal_workshop_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/drupal_workshop_template/'.format(cur_path)
 
@@ -401,7 +362,7 @@ def drupal_workshop_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key}
             certificate = create_drupal_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -419,7 +380,7 @@ def drupal_workshop_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key}
             certificate = create_drupal_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -431,7 +392,6 @@ def drupal_workshop_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'drupal_workshop_download.html', context)
@@ -452,21 +412,12 @@ def create_drupal_workshop_certificate(certificate_path, name, qrcode, type, pap
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
                                               serial_key=name['serial_key'], qr_code=qrcode)
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -478,7 +429,6 @@ def create_drupal_workshop_certificate(certificate_path, name, qrcode, type, pap
 def fa_workshop_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/fa_workshop_template/'.format(cur_path)
 
@@ -505,7 +455,7 @@ def fa_workshop_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key}
             certificate = create_fa_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -523,7 +473,7 @@ def fa_workshop_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key}
             certificate = create_fa_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -535,7 +485,6 @@ def fa_workshop_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'fa_workshop_download.html', context)
@@ -555,21 +504,12 @@ def create_fa_workshop_certificate(certificate_path, name, qrcode, type, paper, 
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
                                               serial_key=name['serial_key'], qr_code=qrcode)
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -581,7 +521,6 @@ def create_fa_workshop_certificate(certificate_path, name, qrcode, type, paper, 
 def itp_workshop_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/itp_workshop_template/'.format(cur_path)
 
@@ -609,7 +548,7 @@ def itp_workshop_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'{SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'{SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'college':college}
             certificate = create_itp_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -627,7 +566,7 @@ def itp_workshop_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'{SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'{SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'college': college}
             certificate = create_itp_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -639,7 +578,6 @@ def itp_workshop_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'itp_workshop_download.html', context)
@@ -659,21 +597,12 @@ def create_itp_workshop_certificate(certificate_path, name, qrcode, type, paper,
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-                                              serial_key=name['serial_key'], qr_code=qrcode, college=name['college'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+                                              serial_key=name['serial_key'], qr_code=qrcode, college=tex_escape(name['college']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -685,7 +614,6 @@ def create_itp_workshop_certificate(certificate_path, name, qrcode, type, paper,
 def koha_workshop_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/koha_workshop_template/'.format(cur_path)
 
@@ -713,7 +641,7 @@ def koha_workshop_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'college':college}
             certificate = create_koha_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -731,7 +659,7 @@ def koha_workshop_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'college': college}
             certificate = create_koha_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -743,7 +671,6 @@ def koha_workshop_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'koha_workshop_download.html', context)
@@ -763,21 +690,12 @@ def create_koha_workshop_certificate(certificate_path, name, qrcode, type, paper
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-                                              serial_key=name['serial_key'], qr_code=qrcode, college=name['college'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+                                              serial_key=name['serial_key'], qr_code=qrcode, college=tex_escape(name['college']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -792,7 +710,6 @@ def koha_coordinators_workshop_download(request):
     context = {}
     err = ""
     email = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/koha_workshop_template/'.format(cur_path)
 
@@ -830,7 +747,7 @@ def koha_coordinators_workshop_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'college':college}
             certificate = create_koha_coordinators_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -848,7 +765,7 @@ def koha_coordinators_workshop_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key) 
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'college': college}
             certificate = create_koha_coordinators_workshop_certificate(certificate_path, 
                 details, qrcode, type, paper, workshop, file_name)
@@ -860,7 +777,6 @@ def koha_coordinators_workshop_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'koha_workshop29sep_download.html', context)
@@ -885,21 +801,12 @@ def create_koha_coordinators_workshop_certificate(certificate_path, name, qrcode
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-                                              serial_key=name['serial_key'], qr_code=qrcode, college=name['college'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+                                              serial_key=name['serial_key'], qr_code=qrcode, college=tex_escape(name['college']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -912,7 +819,6 @@ def create_koha_coordinators_workshop_certificate(certificate_path, name, qrcode
 def koha_massive_workshop_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/koha_workshop_template/'.format(cur_path)
 
@@ -941,7 +847,7 @@ def koha_massive_workshop_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'college': college, 'remote': remote}
             certificate = create_koha_massive_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -959,7 +865,7 @@ def koha_massive_workshop_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'college': college, 'remote': remote}
             certificate = create_koha_massive_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -971,7 +877,6 @@ def koha_massive_workshop_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'koha_workshop12oct_download.html', context)
@@ -991,21 +896,12 @@ def create_koha_massive_workshop_certificate(certificate_path, name, qrcode, typ
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-            serial_key=name['serial_key'], qr_code=qrcode, college=name['college'], remote=name['remote'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+            serial_key=name['serial_key'], qr_code=qrcode, college=tex_escape(name['college']), remote=tex_escape(name['remote']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -1018,7 +914,6 @@ def create_koha_massive_workshop_certificate(certificate_path, name, qrcode, typ
 def koha_main_workshop9march_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/koha_workshop_template/'.format(cur_path)
 
@@ -1047,7 +942,7 @@ def koha_main_workshop9march_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'college': college, 'remote': remote}
             certificate = create_koha_main_workshop9march_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1065,7 +960,7 @@ def koha_main_workshop9march_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'college': college, 'remote': remote}
             certificate = create_koha_main_workshop9march_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1077,7 +972,6 @@ def koha_main_workshop9march_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'koha_workshop9march_download.html', context)
@@ -1097,21 +991,12 @@ def create_koha_main_workshop9march_certificate(certificate_path, name, qrcode, 
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-            serial_key=name['serial_key'], qr_code=qrcode, college=name['college'], remote=name['remote'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+            serial_key=name['serial_key'], qr_code=qrcode, college=tex_escape(name['college']), remote=tex_escape(name['remote']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -1231,7 +1116,6 @@ def create_koha_main_workshop9march_certificate(certificate_path, name, qrcode, 
 def moodle_coordinators_workshop_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/moodle_workshop_template/'.format(cur_path)
 
@@ -1259,7 +1143,7 @@ def moodle_coordinators_workshop_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'college': college}
             certificate = create_moodle_coordinators_workshop_certificate(certificate_path, details, 
                 qrcode, type, paper, workshop, file_name)
@@ -1277,7 +1161,7 @@ def moodle_coordinators_workshop_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'college': college}
             certificate = create_moodle_coordinators_workshop_certificate(certificate_path, 
                 details, qrcode, type, paper, workshop, file_name)
@@ -1289,7 +1173,6 @@ def moodle_coordinators_workshop_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request,'moodle_workshop1march_download.html', context)
@@ -1310,21 +1193,12 @@ def create_moodle_coordinators_workshop_certificate(certificate_path, name, qrco
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-                                              serial_key=name['serial_key'], qr_code=qrcode, college=name['college'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+                                              serial_key=name['serial_key'], qr_code=qrcode, college=tex_escape(name['college']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -1337,7 +1211,6 @@ def create_moodle_coordinators_workshop_certificate(certificate_path, name, qrco
 def moodle_massive_workshop_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/moodle_workshop_template/'.format(cur_path)
 
@@ -1366,7 +1239,7 @@ def moodle_massive_workshop_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'college': college, 'remote': remote}
             certificate = create_moodle_massive_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1384,7 +1257,7 @@ def moodle_massive_workshop_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'college': college, 'remote': remote}
             certificate = create_moodle_massive_workshop_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1396,7 +1269,6 @@ def moodle_massive_workshop_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request,'moodle_workshop15mar_download.html', context)
@@ -1416,21 +1288,12 @@ def create_moodle_massive_workshop_certificate(certificate_path, name, qrcode, t
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-            serial_key=name['serial_key'], qr_code=qrcode, college=name['college'], remote=name['remote'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+            serial_key=name['serial_key'], qr_code=qrcode, college=tex_escape(name['college']), remote=tex_escape(name['remote']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -1442,7 +1305,6 @@ def create_moodle_massive_workshop_certificate(certificate_path, name, qrcode, t
 def koha_9marchrc_certificate_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/koha_workshop_template/'.format(cur_path)
 
@@ -1485,7 +1347,7 @@ def koha_9marchrc_certificate_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'rcid': rcid, 'remote': remote}
             certificate = create_koha_9march_rc_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1503,7 +1365,7 @@ def koha_9marchrc_certificate_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'rcid': rcid, 'remote': remote}
             certificate = create_koha_9march_rc_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1515,7 +1377,6 @@ def koha_9marchrc_certificate_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'koha_9march_rc_download.html', context)
@@ -1546,21 +1407,12 @@ def create_koha_9march_rc_certificate(certificate_path, name, qrcode, type, pape
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-            serial_key=name['serial_key'], qr_code=qrcode, usertype=usertype, rcid=name['rcid'], remote=name['remote'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+            serial_key=name['serial_key'], qr_code=qrcode, usertype=tex_escape(usertype), rcid=tex_escape(name['rcid']), remote=tex_escape(name['remote']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -1573,7 +1425,6 @@ def create_koha_9march_rc_certificate(certificate_path, name, qrcode, type, pape
 def moodle_15marchrc_certificate_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/moodle_workshop_template/'.format(cur_path)
 
@@ -1616,7 +1467,7 @@ def moodle_15marchrc_certificate_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'rcid': rcid, 'remote': remote}
             certificate = create_moodle_15march_rc_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1634,7 +1485,7 @@ def moodle_15marchrc_certificate_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'rcid': rcid, 'remote': remote}
             certificate = create_moodle_15march_rc_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1646,7 +1497,6 @@ def moodle_15marchrc_certificate_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'moodle_15march_rc_download.html', context)
@@ -1677,21 +1527,12 @@ def create_moodle_15march_rc_certificate(certificate_path, name, qrcode, type, p
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-            serial_key=name['serial_key'], qr_code=qrcode, usertype=usertype, rcid=name['rcid'], remote=name['remote'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+            serial_key=name['serial_key'], qr_code=qrcode, usertype=tex_escape(usertype), rcid=tex_escape(name['rcid']), remote=tex_escape(name['remote']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True
@@ -1717,7 +1558,6 @@ def create_moodle_15march_rc_certificate(certificate_path, name, qrcode, type, p
 def koha_12octrc_certificate_download(request):
     context = {}
     err = ""
-    ci = RequestContext(request)
     cur_path = os.path.dirname(os.path.realpath(__file__))
     certificate_path = '{0}/koha_workshop_template/'.format(cur_path)
 
@@ -1760,7 +1600,7 @@ def koha_12octrc_certificate_download(request):
         file_name = file_name.replace('.', '')
         try:
             old_user = Certificate.objects.get(email=email, serial_no=serial_no)
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(old_user.short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{old_user.short_key} '
             details = {'name': name, 'serial_key': old_user.short_key, 'rcid': rcid, 'remote': remote}
             certificate = create_koha_12oct_rc_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1778,7 +1618,7 @@ def koha_12octrc_certificate_download(request):
                     uniqueness = True
                 else:
                     num += 1
-            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{0} '.format(short_key)
+            qrcode = f'Verify at: {SPOKEN_BASE_URL}/certificate/verify/{short_key} '
             details = {'name': name, 'serial_key': short_key, 'rcid': rcid, 'remote': remote}
             certificate = create_koha_12oct_rc_certificate(certificate_path, details,
                                                              qrcode, type, paper, workshop, file_name)
@@ -1790,7 +1630,6 @@ def koha_12octrc_certificate_download(request):
                 return certificate[0]
 
         if certificate[1]:
-            _clean_certificate_certificate(certificate_path, file_name)
             context['error'] = True
             context['err'] = err
             return render(request, 'koha_12oct_rc_download.html', context)
@@ -1821,21 +1660,12 @@ def create_koha_12oct_rc_certificate(certificate_path, name, qrcode, type, paper
         content = Template(template_file.read())
         template_file.close()
 
-        content_tex = content.safe_substitute(name=name['name'].title(),
-            serial_key=name['serial_key'], qr_code=qrcode, usertype=usertype, rcid=name['rcid'], remote=name['remote'])
-        create_tex = open('{0}{1}.tex'.format
-                          (certificate_path, file_name), 'w')
-        create_tex.write(content_tex)
-        create_tex.close()
-        return_value, err = _make_certificate_certificate(certificate_path,
-                                                          type, file_name)
-        if return_value == 0:
-            pdf = open('{0}{1}.pdf'.format(certificate_path, file_name), 'rb')
-            response = HttpResponse(content_type='application/pdf')
-            response['Content-Disposition'] = 'attachment; \
-                    filename=%s' % (download_file_name)
-            response.write(pdf.read())
-            _clean_certificate_certificate(certificate_path, file_name)
+        content_tex = content.safe_substitute(name=tex_escape(name['name'].title()),
+            serial_key=name['serial_key'], qr_code=qrcode, usertype=tex_escape(usertype), rcid=tex_escape(name['rcid']), remote=tex_escape(name['remote']))
+        pdf = make_pdf(certificate_path, content_tex, shell_escape=True)
+        if pdf:
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = 'attachment; filename=%s' % (download_file_name)
             return [response, False]
         else:
             error = True

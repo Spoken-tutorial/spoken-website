@@ -2,12 +2,31 @@ from django.conf import settings
 from spoken.config import EDUPYRAMIDS_CERTIFICATE_DATE,WGF_INSTITUTIONS
 import re
 import os
+from io import BytesIO
+from pypdf import PdfReader
 from reportlab.lib.utils import ImageReader
 from reportlab.lib.units import cm
 
 SCHOOL = 24
 FDP = 169
 CSC = 18
+
+def read_pdf(path):
+    """Opens a PDF template. It is read completely, because an opened file stayed open after every certificate until none were left."""
+    with open(path, 'rb') as f:
+        return PdfReader(BytesIO(f.read()))
+
+
+def add_text(output, page, drawn):
+    """Adds the template page to the output and lays the drawn text over it. The text is drawn on an upright A4 page, the template is wider:
+    without the frame of the template, pypdf cuts off everything to the right of the upright page."""
+    text = PdfReader(BytesIO(drawn.getvalue())).pages[0]
+    page = output.add_page(page)
+    text.mediabox = page.mediabox
+    text.cropbox = page.mediabox
+    page.merge_page(text)
+    return page
+
 
 def get_adjusted_content_y(name, foss, base_y):
    
