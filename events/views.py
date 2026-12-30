@@ -2481,7 +2481,7 @@ def _parse_cancel_filter_params(data):
     return foss_id, test_id, raw_test_id
 
 
-def _get_cancel_test_options(user, role, foss_id):
+def _get_cancel_test_options(user, role, foss_id, ta_status=5):
     if not foss_id:
         return []
     if role == 'organiser' and is_organiser(user):
@@ -2497,7 +2497,7 @@ def _get_cancel_test_options(user, role, foss_id):
         qs = Test.objects.filter(
             foss_id=foss_id,
             academic__state__in=rp_states,
-            testattendance__status=5,
+            testattendance__status=ta_status,
         ).select_related('training__batch').distinct().order_by('-id')
     else:
         return []
@@ -2518,35 +2518,58 @@ def _get_cancel_test_options(user, role, foss_id):
 @login_required
 def ajax_cancel_tests(request):
     role = (request.GET.get('role') or '').strip()
+    tab = (request.GET.get('tab') or 'requests').strip()
+    ta_status = 6 if tab == 'cancelled' else 5
     foss_id, _, _ = _parse_cancel_filter_params({'foss': request.GET.get('foss')})
     if role == 'organiser' and not is_organiser(request.user):
         raise PermissionDenied()
     if role == 'rp' and not is_resource_person(request.user):
         raise PermissionDenied()
-    tests = _get_cancel_test_options(request.user, role, foss_id)
+    tests = _get_cancel_test_options(request.user, role, foss_id, ta_status=ta_status)
     return HttpResponse(json.dumps({'tests': tests}), content_type='application/json')
 
 
 def _get_ineligible_second_attempt_mdluser_ids(test, attendances_qs):
-    # return mdluser_ids that have a subseqeuent non cancelled attempt in same training
+    """Return mdluser_ids whose attempt on `test` was followed by a later non-cancelled attempt in the same training."""
     if not test.training_id:
         return set()
-    ta_list = list(attendances_qs.values_list('id', 'mdluser_id', 'created'))
+    ta_list = list(attendances_qs.values_list('id', 'mdluser_id', 'mdlattempt_id'))
     if not ta_list:
         return set()
     mdluser_ids = [uid for _, uid, _ in ta_list]
-    other_attempts = TestAttendance.objects.filter(
-        test__training_id=test.training_id,
-        mdluser_id__in=mdluser_ids,
-        status__gte=2,
-    ).exclude(test_id=test.id).exclude(status__in=[5, 6]).values_list('mdluser_id', 'id', 'created')
-    later_by_user = {}
-    for uid, oid, ocreated in other_attempts:
-        later_by_user.setdefault(uid, []).append((oid, ocreated))
+    other_attempts = list(
+        TestAttendance.objects.filter(
+            test__training_id=test.training_id,
+            mdluser_id__in=mdluser_ids,
+            status__gte=2,
+        ).exclude(test_id=test.id).exclude(status__in=[5, 6]).values_list('id', 'mdluser_id', 'mdlattempt_id')
+    )
+    if not other_attempts:
+        return set()
+
+    attempt_ids = {aid for _, _, aid in ta_list if aid} | {aid for _, _, aid in other_attempts if aid}
+    attempt_order = {}
+    if attempt_ids:
+        for aid, tstart, tfinish in MdlQuizAttempts.objects.filter(id__in=attempt_ids).values_list('id', 'timestart', 'timefinish'):
+            attempt_order[aid] = (tstart or 0, tfinish or 0, aid)
+
+    other_by_user = {}
+    for oid, uid, oaid in other_attempts:
+        other_by_user.setdefault(uid, []).append((oid, oaid))
+
     ineligible = set()
-    for ta_id, uid, ta_created in ta_list:
-        for oid, ocreated in later_by_user.get(uid, []):
-            if ocreated > ta_created or (ocreated == ta_created and oid > ta_id):
+    for ta_id, uid, ta_aid in ta_list:
+        for oid, oaid in other_by_user.get(uid, []):
+            if ta_aid and oaid:
+                ta_key = attempt_order.get(ta_aid, (0, 0, ta_aid))
+                other_key = attempt_order.get(oaid, (0, 0, oaid))
+                if other_key > ta_key:
+                    ineligible.add(uid)
+                    break
+            elif not ta_aid and oaid:
+                ineligible.add(uid)
+                break
+            elif oid > ta_id:
                 ineligible.add(uid)
                 break
     return ineligible
@@ -2648,9 +2671,14 @@ def organiser_cancel_test(request):
 
 @login_required
 def rp_cancel_test_requests(request):
-    # allow training manager to view pending cancellation requests
+    # allow training manager to view pending cancellation requests and cancelled tests
     if not is_resource_person(request.user):
         raise PermissionDenied()
+
+    tab = (request.GET.get('tab') or 'requests').strip()
+    if tab not in ('requests', 'cancelled'):
+        tab = 'requests'
+    ta_status = 6 if tab == 'cancelled' else 5
 
     foss_id, test_id, raw_test_id = _parse_cancel_filter_params(request.GET)
 
@@ -2660,7 +2688,7 @@ def rp_cancel_test_requests(request):
     )
     base_qs = TestAttendance.objects.filter(
         test__academic__state__in=rp_states,
-        status=5,
+        status=ta_status,
     ).select_related(
         'test',
         'test__academic',
@@ -2679,10 +2707,11 @@ def rp_cancel_test_requests(request):
 
     context = {
         'form': test_filter.form,
+        'tab': tab,
         'selected_foss': foss_id,
         'selected_test_id': test_id,
         'raw_test_id': raw_test_id,
-        'test_options': _get_cancel_test_options(request.user, 'rp', foss_id),
+        'test_options': _get_cancel_test_options(request.user, 'rp', foss_id, ta_status=ta_status),
         'collection': collection,
     }
     return render(request, 'events/templates/test/rp_cancel_test.html', context)
@@ -3810,15 +3839,20 @@ def key_verification(serial):
             name = certificate.student.user.first_name+ " "+certificate.student.user.last_name
         
 
-        grade = get_moodle_grade(certificate.mdluser_id, certificate.mdlquiz_id)
-        print(grade.grade)
+        from mdldjango.templatetags.mdldata import get_test_attempt_score
+        attempt_score = get_test_attempt_score(certificate.test_id, certificate.mdluser_id)
+        if attempt_score is not None:
+            grade_value = attempt_score
+        else:
+            grade = get_moodle_grade(certificate.mdluser_id, certificate.mdlquiz_id)
+            grade_value = grade.grade if grade else certificate.mdlgrade
         foss = certificate.test.foss.foss
         tdate = certificate.test.tdate
         detail = {}
         detail['Participant_Name'] = name
         detail['Foss'] = foss
         detail['Test_Date'] = tdate
-        detail['grade'] = grade.grade
+        detail['grade'] = grade_value
 
         context['certificate'] = certificate
         context['detail'] = detail

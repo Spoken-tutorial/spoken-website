@@ -49,9 +49,13 @@ def get_participant_mark(rid, mdluser_id):
         return None
 
 def get_training_attempt_scores(training_id, mdluser_id):
-    scores = []
+    matched = []
 
-    attendance_records = TestAttendance.objects.filter(test__training_id=training_id,mdluser_id=mdluser_id,status__gte=3).exclude(status__in=[5, 6]).exclude(mdlattempt_id=0).exclude(mdlattempt_id__isnull=True).order_by('created', 'id')
+    attendance_records = TestAttendance.objects.filter(
+        test__training_id=training_id,
+        mdluser_id=mdluser_id,
+        status__gte=3,
+    ).exclude(status__in=[5, 6]).exclude(mdlattempt_id=0).exclude(mdlattempt_id__isnull=True)
     db_alias = router.db_for_read(MdlQuizAttempts)
     with connections[db_alias].cursor() as cursor:
         for ta in attendance_records:
@@ -60,7 +64,7 @@ def get_training_attempt_scores(training_id, mdluser_id):
                 continue
 
             cursor.execute("""
-                SELECT sumgrades
+                SELECT sumgrades, timestart, timefinish
                 FROM mdl_quiz_attempts
                 WHERE id = %s
                   AND quiz = %s
@@ -94,12 +98,10 @@ def get_training_attempt_scores(training_id, mdluser_id):
             score = (Decimal(str(attempt[0])) * Decimal(str(quiz_grade)) / Decimal(str(quiz_sumgrades)) )
             precision = Decimal('1').scaleb(-int(decimalpoints))
             score = score.quantize(precision,rounding=ROUND_HALF_UP)
-            scores.append((ta.test_id, score))
+            matched.append((attempt[1] or 0, attempt[2] or 0, ta.mdlattempt_id, ta.test_id, score))
 
-            if len(scores) == 2:
-                break
-
-    return scores
+    matched.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [(test_id, score) for _, _, _, test_id, score in matched[:2]]
 
 
 def get_test_attempt_score(test_id, mdluser_id):
