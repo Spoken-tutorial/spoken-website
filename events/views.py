@@ -2542,7 +2542,7 @@ def _get_ineligible_second_attempt_mdluser_ids(test, attendances_qs):
             test__training_id=test.training_id,
             mdluser_id__in=mdluser_ids,
             status__gte=2,
-        ).exclude(test_id=test.id).exclude(status__in=[5, 6]).values_list('id', 'mdluser_id', 'mdlattempt_id')
+        ).exclude(test_id=test.id).values_list('id', 'mdluser_id', 'mdlattempt_id')
     )
     if not other_attempts:
         return set()
