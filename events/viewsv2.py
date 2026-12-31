@@ -91,6 +91,7 @@ from cms.management.commands.populate_subscription_data import update_subscripti
 
 from spoken.config import BASIC_LEVEL_INSTITUTIONS
 from spoken.config import WGF_INSTITUTIONS
+from spoken.config import MOODLE_MAPPING_ROLES
 import logging
 import traceback
 
@@ -3753,6 +3754,10 @@ class FetchAcademicDetailsView(View):
 class MoodleMappingView(View):
   template_name = 'moodle_mapping.html'
 
+  @method_decorator(group_required(*MOODLE_MAPPING_ROLES))
+  def dispatch(self, *args, **kwargs):
+    return super(MoodleMappingView, self).dispatch(*args, **kwargs)
+
   def get_moodle_courses(self):
     with connections['moodle'].cursor() as cursor:
       cursor.execute("SELECT id, fullname FROM mdl_course ORDER BY fullname")
@@ -3833,6 +3838,8 @@ class MoodleMappingView(View):
 
 class GetMoodleQuizzesView(View):
   def get(self, request, *args, **kwargs):
+    if not request.user.is_authenticated() or not request.user.groups.filter(name__in=MOODLE_MAPPING_ROLES).exists():
+      return JsonResponse({'error': 'Permission denied'}, status=403)
     course_id = request.GET.get('course_id')
     quizzes = []
     if course_id:
