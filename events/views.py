@@ -7,7 +7,7 @@ from redis import Redis
 from rq.job import Job
 from rq.exceptions import NoSuchJobError
 from cron import REDIS_CLIENT
-from spoken.config import WGF_INSTITUTIONS, PROCESS_URL, FORUMS_SPOKEN_URL
+from spoken.config import WGF_INSTITUTIONS, PROCESS_URL, FORUMS_SPOKEN_URL, MOODLE_MAPPING_ROLES
 def get_batches(request):
     school_id = request.GET.get('school_id')
     if school_id:
@@ -635,7 +635,7 @@ def events_dashboard(request):
                 academic_id=user.invigilator.academic_id,
                 categoryid__in=user.invigilator.academic.test_set.filter(invigilator_id=user.id).values_list('id'
                 )).order_by('-created')[:30]
-    is_moodle_admin = user.groups.filter(id__in=getattr(settings, 'MOODLE_ADMIN_ROLES', [])).exists()
+    is_moodle_admin = user.groups.filter(name__in=MOODLE_MAPPING_ROLES).exists()
 
     context = {
         'roles': roles,
