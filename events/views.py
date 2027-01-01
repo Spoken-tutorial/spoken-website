@@ -3558,9 +3558,21 @@ def handover(request):
                 return render(request, 'handover.html', context)
 
             new_org = check_email_already_organiser(new_user.id)
+            old_org_obj = old_org.first()
+            if new_org:
+                new_org_obj = new_org.first()
+                if (
+                    not old_org_obj.academic_id
+                    or not new_org_obj.academic_id
+                    or old_org_obj.academic_id != new_org_obj.academic_id
+                ):
+                    context['msg'] = 'Both organisers must belong to the same college.'
+                    context['error_status'] = 'True'
+                    return render(request, 'handover.html', context)
+
             with transaction.atomic():
                 if new_org:
-                    _transfer_organiser_work(old_org.first(), new_org.first())
+                    _transfer_organiser_work(old_org_obj, new_org_obj)
                 else:
                     Organiser.objects.filter(user_id=old_user.id).update(user_id=new_user.id)
 
