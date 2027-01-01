@@ -9,7 +9,9 @@ import time
 # Third Party Stuff
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User as AuthUser
  
 from django.core.exceptions import PermissionDenied
 from django.core.mail import EmailMultiAlternatives
@@ -39,10 +41,24 @@ def authenticate(email=None, password=None):
     except Exception as e:
         return None
 
+def _sync_django_user_login(request, mdluser):
+    """Ensure the Django auth.User matching MdlUser is logged into the session."""
+    if not mdluser or not mdluser.email:
+        return
+    if request.user.is_authenticated() and request.user.email.lower() == mdluser.email.lower():
+        return
+    auth_user = AuthUser.objects.filter(email__iexact=mdluser.email).first()
+    if not auth_user:
+        _, _, auth_user = get_or_create_user(mdluser)
+    if auth_user and auth_user.is_active:
+        auth_user.backend = 'django.contrib.auth.backends.ModelBackend'
+        auth_login(request, auth_user)
+
 def mdl_logout(request):
     if 'mdluserid' in request.session:
         del request.session['mdluserid']
         request.session.save()
+    auth_logout(request)
     #print "logout !!"
     return HttpResponseRedirect(EDUPYRAMIDS_URL +'/participant/login')
 
@@ -63,6 +79,7 @@ def mdl_login(request):
             request.session['mdluserinstitution'] = user.institution
             request.session.save()
             request.session.modified = True
+            _sync_django_user_login(request, user)
         else:
             messages.error(request, 'Username or Password Doesnt match!')
 
@@ -85,6 +102,7 @@ def index(request):
         mdluser = MdlUser.objects.get(id=mdluserid)
     except:
         return HttpResponseRedirect(EDUPYRAMIDS_URL +'/participant/login')
+    _sync_django_user_login(request, mdluser)
     if str(mdluser.institution).isdigit():
         academic = None
         try:
