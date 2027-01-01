@@ -6,466 +6,506 @@
 {% load cmsdata %}
 {% block title %}List Training Event{% endblock %}
 {% block heading %}
-  <i class="fa fa-list-ul"></i> List of Training Events :
+<i class="fa fa-list-ul"></i> List of Training Events :
 {% endblock %}
 {% block cssblock %}
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/css/select2.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/css/select2.min.css" rel="stylesheet">
 {% endblock %}
 {% block compressinlinecssblock %}
 <style>
-.activities-event{
+  .activities-event {
     padding: 1rem 1rem;
-    margin:0;
+    margin: 0;
     background-color: #fff;
-    display:flex;
-    box-shadow: 0 1px 5px rgb(104,104,104,0.5);
+    display: flex;
+    box-shadow: 0 1px 5px rgb(104, 104, 104, 0.5);
     margin-right: 10px;
     margin: 0;
-}
+  }
 
-.activities-event p{
+  .activities-event p {
     line-height: 1.5rem;
     font-size: 0.9rem;
-}
-.activities-event .date{
+  }
+
+  .activities-event .date {
     border-right: 1px solid #e0e0e0;
     margin-bottom: 10px;
-    margin-top:  10px;
+    margin-top: 10px;
     text-align: center;
-}
-.activities-event .date p{
+  }
+
+  .activities-event .date p {
     margin-right: 20px;
     font-size: 1.1rem;
     color: #413e66;
-    }
-.activities-event .content{
+  }
+
+  .activities-event .content {
     text-align: left;
-    margin-left:30px;
-}
-.activities-event .content p{
+    margin-left: 30px;
+  }
+
+  .activities-event .content p {
     font-size: 1.2rem;
-}
-.activities-event .content h6{
+  }
+
+  .activities-event .content h6 {
     font-size: 1.5rem;
     color: #413e66;
     font-weight: bold;
     margin-bottom: 0.5rem;
-}
-.activities-event:hover{
+  }
+
+  .activities-event:hover {
     background: #e1f5fe;
-}
-.fa-calendar{
+  }
+
+  .fa-calendar {
     font-size: 4em;
     text-align: center;
-}
-.glyphicon-refresh-animate {
-    font-size: 60px; /* Make spinner larger */
-    color: orange; /* Darker color */
+  }
+
+  .glyphicon-refresh-animate {
+    font-size: 60px;
+    /* Make spinner larger */
+    color: orange;
+    /* Darker color */
     animation: spin 1s infinite linear;
     -webkit-animation: spin 1s infinite linear;
-}
+  }
 
-@-webkit-keyframes spin {
-    0%   { -webkit-transform: rotate(0deg); }
-    100% { -webkit-transform: rotate(360deg); }
-}
-@keyframes spin {
-    0%   { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-}
+  @-webkit-keyframes spin {
+    0% {
+      -webkit-transform: rotate(0deg);
+    }
 
+    100% {
+      -webkit-transform: rotate(360deg);
+    }
+  }
 
+  @keyframes spin {
+    0% {
+      transform: rotate(0deg);
+    }
+
+    100% {
+      transform: rotate(360deg);
+    }
+  }
 </style>
 {% endblock %}
 {% block search %}{% endblock %}
 
- {% block content %}
-  <div class= 'filters row'>
-    <form action="" method="get" class='form-horizontal'>
-      <div class="col-lg-4 col-md-4 col-sm-4">
-        <div class="form-group">
-          <label for="id_state" class="col-sm-4 control-label">State</label>
-          <div class="col-sm-8">
-            {% render_field form.state class+="form-control state state" tabindex="1" %}
-            {{ form.state.errors }}
-          </div>
-        </div>
-     </div>
-
-     <div class="col-lg-4 col-md-4 col-sm-4">
-        <div class="form-group">
-          <label for="id_foss" class="col-sm-4 control-label">Foss</label>
-          <div class="col-sm-8">
-            {% render_field form.foss class+="form-control foss foss" tabindex="1" %}
-            {{ form.foss.errors }}
-          </div>
-        </div>
-     </div>
-
-     <div class="col-lg-4 col-md-4 col-sm-4">
-        <div class="form-group">
-          <label for="id_host_college" class="col-sm-4 control-label">Host College</label>
-          <div class="col-sm-8">
-            {% render_field form.host_college class+="form-control host_college host_college" tabindex="1" %}
-            {{ form.host_college.errors }}
-          </div>
-        </div>
-     </div>
-
-      <div class="col-lg-4 col-md-4 col-sm-4">
-       <div class="form-group">
-          <label for="id_tdate" class="col-sm-4 control-label">Event Start Date Range</label>
-          <div class="col-sm-8">
-            {% render_field form.event_start_date class+="form-control event_start_date date" tabindex="1" %}
-            {{ form.event_start_date.errors }}
-          </div>
+{% block content %}
+<div class='filters row'>
+  <form action="" method="get" class='form-horizontal'>
+    <div class="col-lg-4 col-md-4 col-sm-4">
+      <div class="form-group">
+        <label for="id_state" class="col-sm-4 control-label">State</label>
+        <div class="col-sm-8">
+          {% render_field form.state class+="form-control state state" tabindex="1" %}
+          {{ form.state.errors }}
         </div>
       </div>
+    </div>
 
-      <div class="col-lg-4 col-md-4 col-sm-4"> 
-        <div class="form-group">
-          <label for="id_tdate" class="col-sm-4 control-label">Event End Date Range</label>
-          <div class="col-sm-8">
-            {% render_field form.event_end_date class+="form-control event_end_date date" tabindex="1" %}
-            {{ form.event_end_date.errors }}
-          </div>
-        </div>
-        </div>
-
-        <div class="col-lg-4 col-md-4 col-sm-4"> 
-        <div class="form-group">
-          <label for="id_event_type" class="col-sm-4 control-label">Event Type</label>
-          <div class="col-sm-8">
-            {% render_field form.event_type class+="form-control event_type event_type" tabindex="1" %}
-            {{ form.event_type.errors }}
-          </div>
-        </div>
-        </div>
-
-        <div class="col-lg-4 col-md-4 col-sm-4">
-        <div class="form-group">
-          <div class="col-sm-offset-4 col-sm-8">
-           <input class="btn btn-success" type="submit" value="Filter" />
-           <a class="btn btn-success" href="{{request.path}}?{{ request.GET|reset_get_values}}">Reset Filter</a>
-          </div>
+    <div class="col-lg-4 col-md-4 col-sm-4">
+      <div class="form-group">
+        <label for="id_foss" class="col-sm-4 control-label">Foss</label>
+        <div class="col-sm-8">
+          {% render_field form.foss class+="form-control foss foss" tabindex="1" %}
+          {{ form.foss.errors }}
         </div>
       </div>
-      
-    </form>
-  </div>
+    </div>
+
+    <div class="col-lg-4 col-md-4 col-sm-4">
+      <div class="form-group">
+        <label for="id_host_college" class="col-sm-4 control-label">Host College</label>
+        <div class="col-sm-8">
+          {% render_field form.host_college class+="form-control host_college host_college" tabindex="1" %}
+          {{ form.host_college.errors }}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4 col-md-4 col-sm-4">
+      <div class="form-group">
+        <label for="id_tdate" class="col-sm-4 control-label">Event Start Date Range</label>
+        <div class="col-sm-8">
+          {% render_field form.event_start_date class+="form-control event_start_date date" tabindex="1" %}
+          {{ form.event_start_date.errors }}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4 col-md-4 col-sm-4">
+      <div class="form-group">
+        <label for="id_tdate" class="col-sm-4 control-label">Event End Date Range</label>
+        <div class="col-sm-8">
+          {% render_field form.event_end_date class+="form-control event_end_date date" tabindex="1" %}
+          {{ form.event_end_date.errors }}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4 col-md-4 col-sm-4">
+      <div class="form-group">
+        <label for="id_event_type" class="col-sm-4 control-label">Event Type</label>
+        <div class="col-sm-8">
+          {% render_field form.event_type class+="form-control event_type event_type" tabindex="1" %}
+          {{ form.event_type.errors }}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4 col-md-4 col-sm-4">
+      <div class="form-group">
+        <div class="col-sm-offset-4 col-sm-8">
+          <input class="btn btn-success" type="submit" value="Filter" />
+          <a class="btn btn-success" href="{{request.path}}?{{ request.GET|reset_get_values}}">Reset Filter</a>
+        </div>
+      </div>
+    </div>
+
+  </form>
+</div>
 
 {{message.tags}}
 
 <ul class="tabs nav nav-tabs">
-    <li {% if status == 'ongoing' %}{{ 'class="active"'}}{% endif %}><a href="/training/list_events/ongoing/">Ongoing Events</a></li>
-    <li {% if status == 'completed' %}{{ 'class="active"'}}{% endif %}><a href="/training/list_events/completed/">Past Events</a></li>
-    {% if show_myevents %}
-    <li {% if status == 'myevents' %}{{ 'class="active"'}}{% endif %}><a href="/training/list_events/myevents/">My Events</a></li>
-    {% endif %}
-    {% if user.is_authenticated %}
-    <li {% if status == 'download_data' %}{{ 'class="active"'}}{% endif %}><a href="/training/list_events/download_data/">Download Data</a></li>
-    {% endif %}
+  <li {% if status=='ongoing' %}{{ 'class="active"' }}{% endif %}><a href="/training/list_events/ongoing/">Ongoing
+      Events</a></li>
+  <li {% if status=='completed' %}{{ 'class="active"' }}{% endif %}><a href="/training/list_events/completed/">Past
+      Events</a></li>
+  {% if show_myevents %}
+  <li {% if status=='myevents' %}{{ 'class="active"' }}{% endif %}><a href="/training/list_events/myevents/">My
+      Events</a></li>
+  {% endif %}
+  {% if user.is_authenticated %}
+  <li {% if status=='download_data' %}{{ 'class="active"' }}{% endif %}><a
+      href="/training/list_events/download_data/">Download Data</a></li>
+  {% endif %}
 </ul>
 
 <!-- Tab panes -->
 <div class="tab-content">
-    <div class="tab-pane active" id="pending">        
-{% if status == 'download_data' %}
+  <div class="tab-pane active" id="pending">
+    {% if status == 'download_data' %}
     <div class="table-responsive">
-        <table class="table table-bordered table-striped" style="margin-top: 20px;">
-            <thead>
-                <tr>
-                    <th>Event ID</th>
-                    <th>Event Name</th>
-                    <th>Event Type</th>
-                    <th>Start Date</th>
-                    <th>End Date</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for event in collection %}
-                <tr>
-                    <td>{{ event.id }}</td>
-                    <td>{{ event.event_name }}</td>
-                    <td>{{ event.event_type }}</td>
-                    <td>{{ event.event_start_date }}</td>
-                    <td>{{ event.event_end_date }}</td>
-                    <td>
-                        <form method="post" style="display:inline-block;">
-                            {% csrf_token %}
-                            <input type="hidden" name="eventid" value="{{ event.id }}">
-                            <button type="submit" class="btn btn-warning btn-sm" formaction="{% url 'training:batch_training_certificate' %}">Download Training</button>
-                        </form>
-                        <form method="post" style="display:inline-block;">
-                            {% csrf_token %}
-                            <input type="hidden" name="eventid" value="{{ event.id }}">
-                            <button type="submit" class="btn btn-success btn-sm" formaction="{% url 'training:batch_test_certificate' %}">Download Test</button>
-                        </form>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr><td colspan="6" class="text-center">No events found.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+      <table class="table table-bordered table-striped" style="margin-top: 20px;">
+        <thead>
+          <tr>
+            <th>Event ID</th>
+            <th>Event Name</th>
+            <th>Event Type</th>
+            <th>Start Date</th>
+            <th>End Date</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for event in collection %}
+          <tr>
+            <td>{{ event.id }}</td>
+            <td>{{ event.event_name }}</td>
+            <td>{{ event.event_type }}</td>
+            <td>{{ event.event_start_date }}</td>
+            <td>{{ event.event_end_date }}</td>
+            <td>
+              <form method="post" style="display:inline-block;">
+                {% csrf_token %}
+                <input type="hidden" name="eventid" value="{{ event.id }}">
+                <button type="submit" class="btn btn-warning btn-sm"
+                  formaction="{% url 'training:batch_training_certificate' %}">Download Training</button>
+              </form>
+              <form method="post" style="display:inline-block;">
+                {% csrf_token %}
+                <input type="hidden" name="eventid" value="{{ event.id }}">
+                <button type="submit" class="btn btn-success btn-sm"
+                  formaction="{% url 'training:batch_test_certificate' %}">Download Test</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="text-center">No events found.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
-{% else %}
-{% for event in collection %}
-{% if IS_EDU_URL %}
+    {% else %}
+    {% for event in collection %}
+    {% if IS_EDU_URL %}
     <form method="post" action="{% url 'training:register_user' %}?event_id={{event.id}}">
-{% else %}
-    <form method="post" action="{{ EDUPYRAMIDS_URL }}/register/?event_id={{event.id}}">
-{% endif %}
-
-{% csrf_token %}
-
-{% if status == 'myevents'%}
-  <div class="activities-event ">
-      <div class="date">
-          <p><i class="fa fa-calendar"></i></p>
-          <p>{{ event.event.event_start_date}} - {{ event.event.event_end_date}}</p>
-          <p>{% if event.event_type == 'sdp' %} SDP {% else %}
-          {{ event.event_type}} {% endif %}</p>
-      </div>
-      <div class="content">
-          <h6>{{event.event.event_name}}</h6>
-          <p>
-            {% if event.event_type != 'PDP' and  event.event_type != 'CDP' %}
-              <b>Host College :</b> <span>{{event.event.host_college}}, {{event.event.state.name}}</span><br>
-            {% endif %}
-              <b>Event Coordinator Name :</b> <span>{{event.event.event_coordinator_name}}</span><br>
-              <b>{% if event.event.event_type == "HN"%}Course :{% else %} FOSS:{% endif %}</b> <span >{% for mapping in event.event.course|get_course_foss_levels %}
-    {{ mapping.foss.foss }} ({{ mapping.level.level }}){% if not forloop.last %}, {% endif %}
-{% endfor %}</span>
-                        <input type="text" id="selected_foss{{item.id}}" name="selected_foss" value='{{event.get_foss_langs}}' style="display: none;">
-          </p>
-          {% if event.event.event_type == "HN"%}
-              <div class="panel panel-primary">
-                        <div class="panel-heading panel-heading-notif">Online Video Tutorial Links</div>
-                        <div class="panel-body">
-                            <ul>
-                               {% with links=event|get_hn_tutorial_links %}
-                                  {% for name, url in links %}
-                                    <li><a href="{{url}}" target="_blank">{{name}}</a></li>
-                                  {% endfor %}
-                                {% endwith %}
-                            </ul>
-                        </div>
-                    </div>
-          {% endif %}
-          <div >
-              {% if event.event.event_type == "HN"%}
-                {% with categories=event.event|get_hn_categories  %}
-                  <div id="loadingSpinner" style="display: none; position: fixed; top: 50%; left: 50%; z-index: 9999; text-align: center;">
-                    <span class="glyphicon glyphicon-refresh glyphicon-refresh-animate"></span>
-                    
-                    <h4>Please wait while we process your request....</h4>
-                  </div>
-                  <div class="panel panel-primary">
-                        <div class="panel-heading panel-heading-notif">Download Course Tutorials</div>
-                        <div class="panel-body">
-                          <div class="form-group">
-                            <label for="mySelect">Select video quality for download:</label>
-                            <select class="form-control" id="select_quality">
-                              <option value="L">Low (recommended for faster downloads)</option>
-                              <option value="M">Medium</option>
-                              <!-- <option value="H">High</option> -->
-                            </select>
-                          </div>
-                         
-                              {% with course=event|get_hn_course_id %}
-                                  {% with langs=event|get_hn_part_lang %}
-                                      {% for lang in langs %}
-                                          <button type="button" class="btn btn-primary downloadBtn" data-course="{{ course }}"  data-language="{{ lang.1 }}"><span><i class="fa fa-download" aria-hidden="true"></i></span> Download CD Content ({{lang.0}})</button>
-                                      {% endfor %}
-                                  {% endwith %}    
-                              {% endwith %}
-                            <ul>
-                              
-                            </ul>
-                        </div>
-                    </div>
-                {% endwith %}
-             {% else %}
-    {% if user|registartion_successful:event.event %}
-    {% if event.event.is_swayam %}
-      {% if event.reg_approval_status == 1 %}
-    {% for mapping in event.event.course|get_course_foss_levels %}
-        <a
-            href="{{ SPOKEN_BASE_URL }}/tutorial-search/?search_foss={{ mapping.foss.foss|urlencode }}&search_language=English"
-            target="_blank"
-            class="btn btn-primary"
-            style="margin-right: 8px; margin-top: 8px;"
-        >
-            View {{ mapping.foss.foss }} Tutorials
-        </a>
-    {% endfor %}
-        {% endif %}
-{% elif event.reg_approval_status == 1 %}
-
-            <button
-                class="btn btn-primary"
-                type="submit"
-                formaction="{% url 'cdcontent:download_ilw_course' event.event.id %}"
-            >
-                Download CD Content
-            </button>
+      {% else %}
+      <form method="post" action="{{ EDUPYRAMIDS_URL }}{% url 'training:register_user' %}?event_id={{event.id}}">
         {% endif %}
 
-    {% endif %}
-{% endif %}
+        {% csrf_token %}
 
-
-              {% if event.event.event_type == "HN"%}
-                    {% if event.event.id|is_event_closed and event.event.id|is_attendance_marked:event.id and user|registartion_successful:event.event %}  
-                    <!-- show training certi as event is closed    -->
-                     <div style="margin-top: 12px;">
-                        <input type="hidden" name="eventid" value="{{event.event.id}}">
-                    <button class="btn btn-warning" type="submit" 
-                        formaction="{% url 'training:generate_training_certificate'%}">Download Training certificate</button>
-                     </div>
-                     {% if not event|check_hn_passgrade_exists %}
-                     <!-- if pass grade does not exist, then show tattempt link  -->
-                        {% with data=event.event|get_hn_test %}
-                        <div style="margin-top: 12px;;">
-                          <input type="hidden" id="testurl{{data.1}}" name="testurl" value="{{ ILW_ONLINE_TEST_URL }}course/view.php?id={{data.1}}">
-                          <button style="margin-top: 12px;" class="btn btn-info" type="button" 
-                                  onclick="take_to_test({{event.id}}, {{data.1}}, {{data.0}}, {{data.2}}, {{event.event_id}});">
-                                  <!-- Attempt {{course.testfoss.foss}} 1test -->
-                                   Attempt Test
-                            </button>
-                        </div>
-                        {% endwith %}
-                    
-                      {% else %}
-                     <!-- if pass grade exist, then show certificate download link -->
-                          {% with grade=event|get_hn_grade %}
-                                  <div style="margin-top: 12px;">
-                                    <button type="submit" class="btn btn-success" formaction="{% url 'training:generate_test_certificate' 0%}">Download {{course.testfoss.foss}} Test Certificate &nbsp;<span class="badge">Grade: {{grade}} </span></button>
-                                  </div>
-                          {% endwith %}
-                      
-                     {% endif %}
-                    {% endif %}
-              {% else %}
-                  {% if event.event.is_swayam %}
-                      {% if user|registartion_successful:event.event %}
-                          {% if event.event.id in completed_event_ids %}
-                              <input type="hidden" name="eventid" value="{{event.event.id}}">
-                              <button class="btn btn-warning" type="submit" 
-                              formaction="{% url 'training:generate_training_certificate'%}">Download Training certificate</button>
-                          {% endif %}
-                         {% for mapping in event.event.course|get_course_foss_levels %}
-                          {% get_ilw_mdlcourseid mapping.foss mapping.level as fossmdlcourse %} 
-                              {% for course in fossmdlcourse %}
-
-                                {% if not event|check_passgrade_exists:course.testfoss_id %}
-                                  <input type="hidden" id="testurl{{course.mdlcourse_id}}" name="testurl" value="{{ ILW_ONLINE_TEST_URL }}course/view.php?id={{course.mdlcourse_id}}">
-                                  {% if not event.event.tdate %}
-                                      <div class="alert alert-info" style="margin-top: 12px; margin-bottom: 0;">
-                                          Test is not scheduled yet. You will be able to attempt the test once attendance is marked by your college.
-                                      </div>
-                                  {% elif current_date < event.event.tdate %}
-                                      <div class="alert alert-info" style="margin-top: 12px; margin-bottom: 0;">
-                                          Test is scheduled on {{ event.event.tdate }}. You will be able to attempt the test once attendance is marked by your college.
-                                      </div>
-                                  {% else %}
-                                      {% if event.event.id in swayam_attendance_map and swayam_attendance_map|get_item:event.event.id %}
-                                          <button class="btn btn-info" type="button" style="margin-top: 12px;"
-                                          onclick="take_to_test({{event.id}}, {{course.mdlcourse_id}}, {{course.mdlquiz_id}}, {{course.testfoss_id}}, {{event.event_id}});">
-                                          Attempt {{course.testfoss.foss}} test
-                                          </button>
-                                      {% else %}
-                                          <div class="alert alert-warning" style="margin-top: 12px; margin-bottom: 0;">
-                                              Attendance not marked. You will be able to attempt the test once attendance is marked by your college.
-                                          </div>
-                                      {% endif %}
-                                  {% endif %}
-                                {% else %}
-                                    {% with grade=event|get_grade:course.testfoss_id %}
-                                    <button style="margin-top: 12px;" type="submit" class="btn btn-success" formaction="{% url 'training:generate_test_certificate' course.testfoss_id%}"><span><i class="fa fa-download" aria-hidden="true"></i></span> Download {{course.testfoss.foss}} Test Certificate &nbsp;<span class="badge">Grade: {{grade}} </span></button>
-                                    {% endwith %}
-                                {% endif %}
-                              {% endfor %}
-                          {% endfor %}
-                      {% endif %}
-                  {% else %}
-                      {% if event.event.id|is_event_closed and event.event.id|is_attendance_marked:event.id and user|registartion_successful:event.event %}    
-                            <input type="hidden" name="eventid" value="{{event.event.id}}">
-                            <button class="btn btn-warning" type="submit" 
-                            formaction="{% url 'training:generate_training_certificate'%}">Download Training certificate</button>
-                            {% for mapping in event.event.course|get_course_foss_levels %}
-                             {% get_ilw_mdlcourseid mapping.foss mapping.level as fossmdlcourse %}
-                                {% for course in fossmdlcourse %}
-                                  {% if not event|check_passgrade_exists:course.testfoss_id%}
-                                    <input type="hidden" id="testurl{{course.mdlcourse_id}}" name="testurl" value="{{ ILW_ONLINE_TEST_URL }}course/view.php?id={{course.mdlcourse_id}}">
-                                    <button class="btn btn-info" type="button" style="margin-top: 12px;"
-                                    onclick="take_to_test({{event.id}}, {{course.mdlcourse_id}}, {{course.mdlquiz_id}}, {{course.testfoss_id}}, {{event.event_id}});">
-                                    Attempt {{course.testfoss.foss}} test
-                                    </button>
-                                  {% else %}                    
-                                      {% with grade=event|get_grade:course.testfoss_id %}
-                                      
-                                      <button style="margin-top: 12px;" type="submit" class="btn btn-success" formaction="{% url 'training:generate_test_certificate' course.testfoss_id%}"><span><i class="fa fa-download" aria-hidden="true"></i></span> Download {{course.testfoss.foss}} Test Certificate &nbsp;<span class="badge">Grade: {{grade}} </span></button>
-                                      {% endwith %}
-                                  {% endif %}
-                                {% endfor %}
-                              
-                            {% endfor %}
-                      {% endif %}
-                  {% endif %}
-              {% endif %}
+        {% if status == 'myevents'%}
+        <div class="activities-event ">
+          <div class="date">
+            <p><i class="fa fa-calendar"></i></p>
+            <p>{{ event.event.event_start_date}} - {{ event.event.event_end_date}}</p>
+            <p>{% if event.event_type == 'sdp' %} SDP {% else %}
+              {{ event.event_type}} {% endif %}</p>
           </div>
-   </div>
+          <div class="content">
+            <h6>{{event.event.event_name}}</h6>
+            <p>
+              {% if event.event_type != 'PDP' and event.event_type != 'CDP' %}
+              <b>Host College :</b> <span>{{event.event.host_college}}, {{event.event.state.name}}</span><br>
+              {% endif %}
+              <b>Event Coordinator Name :</b> <span>{{event.event.event_coordinator_name}}</span><br>
+              <b>{% if event.event.event_type == "HN"%}Course :{% else %} FOSS:{% endif %}</b> <span>{% for mapping in
+                event.event.course|get_course_foss_levels %}
+                {{ mapping.foss.foss }} ({{ mapping.level.level }}){% if not forloop.last %}, {% endif %}
+                {% endfor %}</span>
+              <input type="text" id="selected_foss{{item.id}}" name="selected_foss" value='{{event.get_foss_langs}}'
+                style="display: none;">
+            </p>
+            {% if event.event.event_type == "HN"%}
+            <div class="panel panel-primary">
+              <div class="panel-heading panel-heading-notif">Online Video Tutorial Links</div>
+              <div class="panel-body">
+                <ul>
+                  {% with links=event|get_hn_tutorial_links %}
+                  {% for name, url in links %}
+                  <li><a href="{{url}}" target="_blank">{{name}}</a></li>
+                  {% endfor %}
+                  {% endwith %}
+                </ul>
+              </div>
+            </div>
+            {% endif %}
+            <div>
+              {% if event.event.event_type == "HN"%}
+              {% with categories=event.event|get_hn_categories %}
+              <div id="loadingSpinner"
+                style="display: none; position: fixed; top: 50%; left: 50%; z-index: 9999; text-align: center;">
+                <span class="glyphicon glyphicon-refresh glyphicon-refresh-animate"></span>
+
+                <h4>Please wait while we process your request....</h4>
+              </div>
+              <div class="panel panel-primary">
+                <div class="panel-heading panel-heading-notif">Download Course Tutorials</div>
+                <div class="panel-body">
+                  <div class="form-group">
+                    <label for="mySelect">Select video quality for download:</label>
+                    <select class="form-control" id="select_quality">
+                      <option value="L">Low (recommended for faster downloads)</option>
+                      <option value="M">Medium</option>
+                      <!-- <option value="H">High</option> -->
+                    </select>
+                  </div>
+
+                  {% with course=event|get_hn_course_id %}
+                  {% with langs=event|get_hn_part_lang %}
+                  {% for lang in langs %}
+                  <button type="button" class="btn btn-primary downloadBtn" data-course="{{ course }}"
+                    data-language="{{ lang.1 }}"><span><i class="fa fa-download" aria-hidden="true"></i></span> Download
+                    CD Content ({{lang.0}})</button>
+                  {% endfor %}
+                  {% endwith %}
+                  {% endwith %}
+                  <ul>
+
+                  </ul>
+                </div>
+              </div>
+              {% endwith %}
+              {% else %}
+              {% if user|registartion_successful:event.event %}
+              {% if event.event.is_swayam %}
+              {% if event.reg_approval_status == 1 %}
+              {% for mapping in event.event.course|get_course_foss_levels %}
+              <a href="{{ SPOKEN_BASE_URL }}/tutorial-search/?search_foss={{ mapping.foss.foss|urlencode }}&search_language=English"
+                target="_blank" class="btn btn-primary" style="margin-right: 8px; margin-top: 8px;">
+                View {{ mapping.foss.foss }} Tutorials
+              </a>
+              {% endfor %}
+              {% endif %}
+              {% elif event.reg_approval_status == 1 %}
+
+              <button class="btn btn-primary" type="submit"
+                formaction="{% url 'cdcontent:download_ilw_course' event.event.id %}">
+                Download CD Content
+              </button>
+              {% endif %}
+
+              {% endif %}
+              {% endif %}
+
+
+              {% if event.event.event_type == "HN"%}
+              {% if event.event.id|is_event_closed and event.event.id|is_attendance_marked:event.id and
+              user|registartion_successful:event.event %}
+              <!-- show training certi as event is closed    -->
+              <div style="margin-top: 12px;">
+                <input type="hidden" name="eventid" value="{{event.event.id}}">
+                <button class="btn btn-warning" type="submit"
+                  formaction="{% url 'training:generate_training_certificate'%}">Download Training certificate</button>
+              </div>
+              {% if not event|check_hn_passgrade_exists %}
+              <!-- if pass grade does not exist, then show tattempt link  -->
+              {% with data=event.event|get_hn_test %}
+              <div style="margin-top: 12px;;">
+                <input type="hidden" id="testurl{{data.1}}" name="testurl"
+                  value="{{ ILW_ONLINE_TEST_URL }}course/view.php?id={{data.1}}">
+                <button style="margin-top: 12px;" class="btn btn-info" type="button"
+                  onclick="take_to_test({{event.id}}, {{data.1}}, {{data.0}}, {{data.2}}, {{event.event_id}});">
+                  <!-- Attempt {{course.testfoss.foss}} 1test -->
+                  Attempt Test
+                </button>
+              </div>
+              {% endwith %}
+
+              {% else %}
+              <!-- if pass grade exist, then show certificate download link -->
+              {% with grade=event|get_hn_grade %}
+              <div style="margin-top: 12px;">
+                <button type="submit" class="btn btn-success"
+                  formaction="{% url 'training:generate_test_certificate' 0%}">Download {{course.testfoss.foss}} Test
+                  Certificate &nbsp;<span class="badge">Grade: {{grade}} </span></button>
+              </div>
+              {% endwith %}
+
+              {% endif %}
+              {% endif %}
+              {% else %}
+              {% if event.event.is_swayam %}
+              {% if user|registartion_successful:event.event %}
+              {% if event.event.id in completed_event_ids %}
+              <input type="hidden" name="eventid" value="{{event.event.id}}">
+              <button class="btn btn-warning" type="submit"
+                formaction="{% url 'training:generate_training_certificate'%}">Download Training certificate</button>
+              {% endif %}
+              {% for mapping in event.event.course|get_course_foss_levels %}
+              {% get_ilw_mdlcourseid mapping.foss mapping.level as fossmdlcourse %}
+              {% for course in fossmdlcourse %}
+
+              {% if not event|check_passgrade_exists:course.testfoss_id %}
+              <input type="hidden" id="testurl{{course.mdlcourse_id}}" name="testurl"
+                value="{{ ILW_ONLINE_TEST_URL }}course/view.php?id={{course.mdlcourse_id}}">
+              {% if not event.event.tdate %}
+              <div class="alert alert-info" style="margin-top: 12px; margin-bottom: 0;">
+                Test is not scheduled yet. You will be able to attempt the test once attendance is marked by your
+                college.
+              </div>
+              {% elif current_date < event.event.tdate %} <div class="alert alert-info"
+                style="margin-top: 12px; margin-bottom: 0;">
+                Test is scheduled on {{ event.event.tdate }}. You will be able to attempt the test once attendance is
+                marked by your college.
+            </div>
+            {% else %}
+            {% if event.event.id in swayam_attendance_map and swayam_attendance_map|get_item:event.event.id %}
+            <button class="btn btn-info" type="button" style="margin-top: 12px;"
+              onclick="take_to_test({{event.id}}, {{course.mdlcourse_id}}, {{course.mdlquiz_id}}, {{course.testfoss_id}}, {{event.event_id}});">
+              Attempt {{course.testfoss.foss}} test
+            </button>
+            {% else %}
+            <div class="alert alert-warning" style="margin-top: 12px; margin-bottom: 0;">
+              Attendance not marked. You will be able to attempt the test once attendance is marked by your college.
+            </div>
+            {% endif %}
+            {% endif %}
+            {% else %}
+            {% with grade=event|get_grade:course.testfoss_id %}
+            <button style="margin-top: 12px;" type="submit" class="btn btn-success"
+              formaction="{% url 'training:generate_test_certificate' course.testfoss_id%}"><span><i
+                  class="fa fa-download" aria-hidden="true"></i></span> Download {{course.testfoss.foss}} Test
+              Certificate &nbsp;<span class="badge">Grade: {{grade}} </span></button>
+            {% endwith %}
+            {% endif %}
+            {% endfor %}
+            {% endfor %}
+            {% endif %}
+            {% else %}
+            {% if event.event.id|is_event_closed and event.event.id|is_attendance_marked:event.id and
+            user|registartion_successful:event.event %}
+            <input type="hidden" name="eventid" value="{{event.event.id}}">
+            <button class="btn btn-warning" type="submit"
+              formaction="{% url 'training:generate_training_certificate'%}">Download Training certificate</button>
+            {% for mapping in event.event.course|get_course_foss_levels %}
+            {% get_ilw_mdlcourseid mapping.foss mapping.level as fossmdlcourse %}
+            {% for course in fossmdlcourse %}
+            {% if not event|check_passgrade_exists:course.testfoss_id%}
+            <input type="hidden" id="testurl{{course.mdlcourse_id}}" name="testurl"
+              value="{{ ILW_ONLINE_TEST_URL }}course/view.php?id={{course.mdlcourse_id}}">
+            <button class="btn btn-info" type="button" style="margin-top: 12px;"
+              onclick="take_to_test({{event.id}}, {{course.mdlcourse_id}}, {{course.mdlquiz_id}}, {{course.testfoss_id}}, {{event.event_id}});">
+              Attempt {{course.testfoss.foss}} test
+            </button>
+            {% else %}
+            {% with grade=event|get_grade:course.testfoss_id %}
+
+            <button style="margin-top: 12px;" type="submit" class="btn btn-success"
+              formaction="{% url 'training:generate_test_certificate' course.testfoss_id%}"><span><i
+                  class="fa fa-download" aria-hidden="true"></i></span> Download {{course.testfoss.foss}} Test
+              Certificate &nbsp;<span class="badge">Grade: {{grade}} </span></button>
+            {% endwith %}
+            {% endif %}
+            {% endfor %}
+
+            {% endfor %}
+            {% endif %}
+            {% endif %}
+            {% endif %}
+          </div>
+        </div>
   </div>
-{% else %}
-<div class="activities-event ">
+  {% else %}
+  <div class="activities-event ">
     <div class="date">
-        <p><i class="fa fa-calendar"></i></p>
-        <p>{{ event.event_start_date}} - {{ event.event_end_date}}</p>
-        <p>{% if event.event_type == 'sdp' %} SDP {% else %}
+      <p><i class="fa fa-calendar"></i></p>
+      <p>{{ event.event_start_date}} - {{ event.event_end_date}}</p>
+      <p>{% if event.event_type == 'sdp' %} SDP {% else %}
         {{ event.event_type}} {% endif %}</p>
     </div>
     <div class="content">
       <h6>{{event.event_name}}</h6>
       <p>
-        {% if event.event_type != 'PDP' and  event.event_type != 'CDP' %}
-          <b>Host College :</b> <span>{{event.host_college}}, {{event.state.name}}</span><br>
+        {% if event.event_type != 'PDP' and event.event_type != 'CDP' %}
+        <b>Host College :</b> <span>{{event.host_college}}, {{event.state.name}}</span><br>
         {% endif %}
-        
+
         <b>Event Coordinator Name :</b> <span>{{event.event_coordinator_name}}</span><br>
-        <b>FOSS :</b> <span >{% for mapping in event.course|get_course_foss_levels %}
-    {{ mapping.foss.foss }}{% if not forloop.last %}, {% endif %}
-{% endfor %}</span>
+        <b>FOSS :</b> <span>{% for mapping in event.course|get_course_foss_levels %}
+          {{ mapping.foss.foss }}{% if not forloop.last %}, {% endif %}
+          {% endfor %}</span>
       </p>
-      
-      <p>                  
+
+      <p>
         Registration open from <b>{{event.registartion_start_date}}, till {{event.registartion_end_date}}</b>
         {% if status == 'ongoing' %}
-          <input type="event" id="event_id_info" name="event_id_info" value="{{event.id}}" style="display:none">
-          {% if event.registartion_end_date|is_reg_valid %}
-            {% if user.is_authenticated %}
-              {% if not user|registartion_successful:event %}
-              <button type="submit" class="btn btn-info">Register Now</button>
-              {% endif %}
-            {% else %}
-              <button type="submit" class="btn btn-info">Register Now</button>
-            {% endif %}
-          {% endif %}
+        <input type="event" id="event_id_info" name="event_id_info" value="{{event.id}}" style="display:none">
+        {% if event.registartion_end_date|is_reg_valid %}
+        {% if user.is_authenticated %}
+        {% if not user|registartion_successful:event %}
+        <button type="submit" class="btn btn-info">Register Now</button>
         {% endif %}
-      </p>        
+        {% else %}
+        <button type="submit" class="btn btn-info">Register Now</button>
+        {% endif %}
+        {% endif %}
+        {% endif %}
+      </p>
     </div>
-</div> 
-{% endif %}
-</form>
+  </div>
+  {% endif %}
+  </form>
 
 
 
 
-{% endfor %}
-{% endif %}
-    </div>
+  {% endfor %}
+  {% endif %}
+</div>
 </div>
 {% endblock %}
 
@@ -475,75 +515,74 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
 <script type="text/javascript">
 
-function take_to_test(partid, mdlcourseid, mdlquizid, fossid, eventid){
-  // var mdlcourseid  = $('#mdlcourseid').val();
-  
-  var testurl = $('#testurl'+mdlcourseid).val();
-  alert(testurl)
-  $.ajax({
-                type : "POST",
-                url:"/training/ajax_add_teststatus/",
-                dataType : "json",
-                data: {
-                  'partid' : partid,
-                  'mdlcourseid' : mdlcourseid,
-                  'mdlquizid' : mdlquizid,
-                  'fossid' : fossid,
-                  'eventid' : eventid,
-                },
-                success: function(data)
-                {
-                    
-                     window.location = testurl;
+  function take_to_test(partid, mdlcourseid, mdlquizid, fossid, eventid) {
+    // var mdlcourseid  = $('#mdlcourseid').val();
+
+    var testurl = $('#testurl' + mdlcourseid).val();
+    alert(testurl)
+    $.ajax({
+      type: "POST",
+      url: "/training/ajax_add_teststatus/",
+      dataType: "json",
+      data: {
+        'partid': partid,
+        'mdlcourseid': mdlcourseid,
+        'mdlquizid': mdlquizid,
+        'fossid': fossid,
+        'eventid': eventid,
+      },
+      success: function (data) {
+
+        window.location = testurl;
 
 
-                }
-      });
-}
-
-$('#id_foss').select2({
-		placeholder: "Select Foss",
-		allowClear: true
-});
-$(document).on('click', '.downloadBtn', function() {
-  $('#loadingSpinner').show();  // Show spinner
-  const course = $(this).data('course');
-  let select_quality = document.getElementById("select_quality");
-  let videoQuality = select_quality.value;
-  
-  let language = $(this).data('language');
-  if (language === undefined || language === null || language === "" || language === "None") {
-    language = null;
-  }
-
-  let apiUrl = `/training/proxy_health_api/?courseName=HealthTutorial&courseId=${course}&quality=${videoQuality}&lanId=${language}`;
-  
-  if (language) {
-    apiUrl += "&lanIds=22," + language;
-  } else {
-    apiUrl += "&lanIds=22";
-  }
-  fetch(apiUrl)
-    .then(response => response.json())
-    .then(data => {
-      $('#loadingSpinner').hide();  // Hide spinner
-      if (data["0"]) {
-        alert(data["0"]);
-      } else if (data["1"]) {
-        const downloadUrl = data["1"];
-        window.open(downloadUrl, "_blank");
-      } else if (data["2"]) {
-        alert(data["2"]);
-      } else {
-        alert("Unexpected response from server.");
       }
-    })
-    .catch(error => {
-      $('#loadingSpinner').hide();  // Hide spinner
-      console.error("Error:", error);
-      alert("Failed to connect to the server.");
     });
-});
+  }
+
+  $('#id_foss').select2({
+    placeholder: "Select Foss",
+    allowClear: true
+  });
+  $(document).on('click', '.downloadBtn', function () {
+    $('#loadingSpinner').show();  // Show spinner
+    const course = $(this).data('course');
+    let select_quality = document.getElementById("select_quality");
+    let videoQuality = select_quality.value;
+
+    let language = $(this).data('language');
+    if (language === undefined || language === null || language === "" || language === "None") {
+      language = null;
+    }
+
+    let apiUrl = `/training/proxy_health_api/?courseName=HealthTutorial&courseId=${course}&quality=${videoQuality}&lanId=${language}`;
+
+    if (language) {
+      apiUrl += "&lanIds=22," + language;
+    } else {
+      apiUrl += "&lanIds=22";
+    }
+    fetch(apiUrl)
+      .then(response => response.json())
+      .then(data => {
+        $('#loadingSpinner').hide();  // Hide spinner
+        if (data["0"]) {
+          alert(data["0"]);
+        } else if (data["1"]) {
+          const downloadUrl = data["1"];
+          window.open(downloadUrl, "_blank");
+        } else if (data["2"]) {
+          alert(data["2"]);
+        } else {
+          alert("Unexpected response from server.");
+        }
+      })
+      .catch(error => {
+        $('#loadingSpinner').hide();  // Hide spinner
+        console.error("Error:", error);
+        alert("Failed to connect to the server.");
+      });
+  });
 
 </script>
 {% endblock %}
